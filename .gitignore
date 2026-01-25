@@ -1,0 +1,11 @@
+## Ignores build folder
+*Build*
+*build*
+*/*build*
+*/*Build*
+
+## Ignores binaries
+lib/
+*.dll
+*.so
+*.lib
