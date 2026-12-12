@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -29,46 +29,53 @@
 #ifndef _FunDSPHChrono_
 #define _FunDSPHChrono_
 
-#include "TypesDef.h"
-#include "JChronoData.h"
-#include "DSPHChronoLib.h"
-
 #include "chrono/core/ChVector3.h"
 #include "chrono/core/ChQuaternion.h"
+#include "chrono/physics/ChSystem.h"
+#include "chrono/collision/ChCollisionSystem.h"
+#include "chrono/physics/ChBodyAuxRef.h"
+#include "chrono/physics/ChContactMaterial.h"
 #include "chrono/solver/ChSolver.h"
 #include "chrono/timestepper/ChTimestepper.h"
 
-namespace chrono { 
-  namespace fea { 
-    class ChNodeFEAxyzrot; 
-    class ChNodeFEAbase; 
-  } 
-}
+//-------- Solver dependencies ---------
+#include "chrono/solver/ChSolverBB.h"
+#include "chrono/solver/ChIterativeSolverLS.h"
+
+#include "chrono/fea/ChNodeFEAbase.h"
+#include "chrono/fea/ChNodeFEAxyzrot.h"
+
+#include "TypesDef.h"
+#include "JChronoData.h"
 
 #include <cstdlib>
 #include <cmath>
 #include <cfloat>
 #include <vector>
 #include <memory>
+#include <type_traits>
 
+struct StObjFace{
+  std::vector<unsigned> Verts;
+};
 
 /// Implements a set of functions for DSPH-Chrono.
 namespace fdsch{
-  tdouble3 QToEuler(chrono::ChQuaternion<> q);
+  tdouble3 QToEuler(::chrono::ChQuaternion<> q);
   bool CheckForNaNs(const tdouble3 *v,const unsigned size);
   bool CheckForNaNs(const tfloat3 *v,const unsigned size);
-  std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> 
+  std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> 
     GetFeaNodeByRef(const unsigned ref
-                    ,const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAbase>> feanodelist);
-  std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> 
+                    ,const std::vector<std::shared_ptr<::chrono::fea::ChNodeFEAbase>> feanodelist);
+  std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> 
     GetFeaNodeByRef(const unsigned ref
-                    ,const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> feanodelist);
+                    ,const std::vector<std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot>> feanodelist);
   tdouble3 *GetDouble3Array(const unsigned size);
   //==============================================================================
   /// Devuelve tdouble3 a partir de un ChVector3d.
   /// Returns a tdouble3 from a ChVector3d.
   //==============================================================================
-  inline tdouble3 ChVecToDouble3(chrono::ChVector3d v){
+  inline tdouble3 ChVecToDouble3(::chrono::ChVector3d v){
     return TDouble3(v.x(),v.y(),v.z());
   }
   
@@ -76,7 +83,7 @@ namespace fdsch{
   /// Devuelve tfloat3 a partir de un ChVector3d.
   /// Returns a tfloat3 from a ChVector3d.
   //==============================================================================
-  inline tfloat3 ChVecToFloat3(chrono::ChVector3d v){
+  inline tfloat3 ChVecToFloat3(::chrono::ChVector3d v){
     return TFloat3((float)v.x(),(float)v.y(),(float)v.z());
   }
 
@@ -84,16 +91,16 @@ namespace fdsch{
   /// Devuelve un ChVector3d a partir de un tdouble3.
   /// Returns a ChVector3d from a tdouble3.
   //==============================================================================
-  inline chrono::ChVector3d Real3ToChVec(tdouble3 v){
-    return chrono::ChVector3d(v.x,v.y,v.z);
+  inline ::chrono::ChVector3d Real3ToChVec(tdouble3 v){
+    return ::chrono::ChVector3d(v.x,v.y,v.z);
   }
 
   //==============================================================================
   /// Devuelve un ChVector3d a partir de un tfloat3.
   /// Returns a ChVector3d from a tfloat3.
   //=============================================================================
-  inline chrono::ChVector3d Real3ToChVec(tfloat3 v){
-    return chrono::ChVector3d(v.x,v.y,v.z);
+  inline ::chrono::ChVector3d Real3ToChVec(tfloat3 v){
+    return ::chrono::ChVector3d(v.x,v.y,v.z);
   }
 
   //==============================================================================
@@ -122,7 +129,7 @@ namespace fdsch{
   //    if(fea) index=fdsch::EnumToInt(ChSolver::Type::MINRES);
   //    else    index=fdsch::EnumToInt(ChSolver::Type::BARZILAIBORWEIN);
   //  }
-  //#ifndef DISABLE_CHRONO_OMP
+  //#ifndef DISABLE_CHRONO_MULTICORE
   //  else    index=EnumToInt(SolverType::BB);      break;
   //#endif
   //  return (index);
@@ -137,7 +144,7 @@ namespace fdsch{
       if(fea) index=JChronoData::TpSolverType::MINRES;
       else    index=JChronoData::TpSolverType::BB;
     }
-  #ifndef DISABLE_CHRONO_OMP
+  #ifndef DISABLE_CHRONO_MULTICORE
     else      index=JChronoData::TpSolverType::MINRES;
   #endif
     return (index);
@@ -149,8 +156,8 @@ namespace fdsch{
   inline int GetSolverChIx(bool fea,unsigned value){
     int index=-1;
     switch(value){
-      case JChronoData::TpSolverType::BB:      index=EnumToInt(chrono::ChSolver::Type::BARZILAIBORWEIN);  break;
-      case JChronoData::TpSolverType::MINRES:  index=EnumToInt(chrono::ChSolver::Type::MINRES);           break;
+      case JChronoData::TpSolverType::BB:      index=EnumToInt(::chrono::ChSolver::Type::BARZILAIBORWEIN);  break;
+      case JChronoData::TpSolverType::MINRES:  index=EnumToInt(::chrono::ChSolver::Type::MINRES);           break;
     }
     
     return (index);
@@ -162,11 +169,11 @@ namespace fdsch{
   inline int GetSolverChIxAuto(bool fea,JChronoData &chdata){
     int index=-1;
     if(fea){
-      index=fdsch::EnumToInt(chrono::ChSolver::Type::MINRES);
+      index=fdsch::EnumToInt(::chrono::ChSolver::Type::MINRES);
       chdata.SetSolver(JChronoData::TpSolverType::MINRES);
     }
     else{
-      index=fdsch::EnumToInt(chrono::ChSolver::Type::BARZILAIBORWEIN);
+      index=fdsch::EnumToInt(::chrono::ChSolver::Type::BARZILAIBORWEIN);
       chdata.SetSolver(JChronoData::TpSolverType::BB);
     }
     return (index);
@@ -178,12 +185,87 @@ namespace fdsch{
   inline int GetTimeStepperIndex(unsigned value){
     int index=-1;
     switch(value){
-      case JChronoData::TpTStepperType::EULER_IL: index=fdsch::EnumToInt(chrono::ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED); break;
-      case JChronoData::TpTStepperType::HHT:      index=fdsch::EnumToInt(chrono::ChTimestepper::Type::HHT);                       break;
+      case JChronoData::TpTStepperType::EULER_IL: index=fdsch::EnumToInt(::chrono::ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED); break;
+      case JChronoData::TpTStepperType::HHT:      index=fdsch::EnumToInt(::chrono::ChTimestepper::Type::HHT);                       break;
     }
     return (index);
   }
+  //==============================================================================
+  /// Converts the DSPHChronoLib collision system enum to Chrono enum.
+  //==============================================================================
+  inline ::chrono::ChCollisionSystem::Type GetChronoCollisionSystem(unsigned value){
+    switch(value){
+      case JChronoData::TpCollisionSystem::BULLET:     return ::chrono::ChCollisionSystem::Type::BULLET;
+      case JChronoData::TpCollisionSystem::MULTICORE:  return ::chrono::ChCollisionSystem::Type::MULTICORE;
+    }
+    return ::chrono::ChCollisionSystem::Type::BULLET;
+  }
+
+  //==============================================================================
+  /// Creates the Chrono solver selected by XML/facade configuration.
+  //==============================================================================
+  inline std::shared_ptr<::chrono::ChSolver> CreateChronoSolver(int solverix){
+    if(solverix==fdsch::EnumToInt(::chrono::ChSolver::Type::BARZILAIBORWEIN))return std::make_shared<::chrono::ChSolverBB>();
+    if(solverix==fdsch::EnumToInt(::chrono::ChSolver::Type::MINRES))         return std::make_shared<::chrono::ChSolverMINRES>();
+    return std::shared_ptr<::chrono::ChSolver>();
+  }
+
+  //==============================================================================
+  /// Converts the DSPHChronoLib timestepper index to Chrono enum.
+  //==============================================================================
+  inline ::chrono::ChTimestepper::Type GetChronoTimestepper(int timestepperix){
+    if(timestepperix==fdsch::EnumToInt(::chrono::ChTimestepper::Type::HHT))return ::chrono::ChTimestepper::Type::HHT;
+    return ::chrono::ChTimestepper::Type::EULER_IMPLICIT_LINEARIZED;
+  }
+
+  //==============================================================================
+  /// Helper equivalent to the C++14 unique_ptr factory, kept C++11-compatible.
+  //==============================================================================
+  template<class T>
+  inline std::unique_ptr<T> MakeUniqueCopy(const T& value){
+    return std::unique_ptr<T>(new T(value));
+  }
+
+  //==============================================================================
+  /// Returns a positive collision length based on the configured particle size and collision parameters.
+  //==============================================================================
+  inline double PositiveCollisionLength(const JChronoData& chdata){
+    double length=chdata.GetDp()*chdata.GetCollisionDp();
+    if(!(length>0.0)) length=chdata.GetDp()*0.05;
+    if(!(length>0.0)) length=1e-9;
+    return length;
+  }
+
+  //==============================================================================
+  /// Returns a safe number of threads for Chrono, considering the requested value
+  /// and the maximum available OpenMP threads.
+  //==============================================================================
+  inline int SafeChronoThreadCount(int requested){
+    int maxthreads=1;
+  #ifdef _OPENMP
+    maxthreads=omp_get_max_threads();
+  #endif
+    if(maxthreads<1)maxthreads=1;
+    if(requested<1)return 1;
+    if(requested>maxthreads){
+      printf("DSPHChronoLib warning: requested OMP threads (%d) exceeds available OpenMP threads (%d). Using %d.\n"
+             ,requested,maxthreads,maxthreads);
+      fflush(stdout);
+      return maxthreads;
+    }
+    return requested;
+  }
+
+  //==============================================================================
+  /// Creates a Chrono rigid body for mesh-based DSPH geometries.
+  //==============================================================================
+  std::shared_ptr<::chrono::ChBodyAuxRef> CreateRigidMeshBody(const std::string& objname
+    ,double density,bool collide,std::shared_ptr<::chrono::ChContactMaterial> material
+    ,double collisioncoef);
+
+  //==============================================================================
+  /// Builds a frame rotation whose local Z axis matches the requested hinge axis.
+  //==============================================================================
+  ::chrono::ChQuaternion<> HingeRotFromZAxis(const tdouble3& axis);
 }
 #endif
-
-

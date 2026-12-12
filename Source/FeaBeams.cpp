@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -43,6 +43,14 @@ const tdouble3 DirX=TDouble3(1,0,0);
 const tdouble3 DirY=TDouble3(0,1,0);
 const tdouble3 DirZ=TDouble3(0,0,1);
 
+//==============================================================================
+/// Linearly interpolates a float3 value.
+//==============================================================================
+inline tfloat3 InterpFloat3(const tfloat3& a,const tfloat3& b,const double f){
+  const float ff=float(f);
+  return TFloat3(a.x+(b.x-a.x)*ff,a.y+(b.y-a.y)*ff,a.z+(b.z-a.z)*ff);
+}
+
 //##############################################################################
 //# FeaBeams
 //##############################################################################
@@ -63,7 +71,7 @@ FeaBeams::FeaBeams()
 //==============================================================================
 FeaBeams::~FeaBeams(){
   for(unsigned b=0;b<BeamCount;b++)delete FeaBeamList[b];
-  delete GbMesh.get();	GbMesh=NULL;
+  GbMesh.reset();
   Reset();
 }
 
@@ -72,10 +80,10 @@ FeaBeams::~FeaBeams(){
 //==============================================================================
 void FeaBeams::Reset(){
   FeaBeamList.clear();
-  FeaNodeList.clear();
+  FeaEndNodeList.clear();
   BeamCount=0;
   NodeCount=0;
-  GbMesh=NULL;
+  GbMesh.reset();
 }
 
 //==============================================================================
@@ -83,7 +91,7 @@ void FeaBeams::Reset(){
 //==============================================================================
 FeaBeam* FeaBeams::GetFeaBeam(const unsigned n){
   FeaBeam *b=NULL;
-  if(n<0||n>=BeamCount) fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",BeamCount-1,n));
+  if(n>=BeamCount) fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",BeamCount-1,n));
   b=FeaBeamList[n];
   if(b==NULL)fun::Run_ExceptioonFun(fun::PrintStr("Builder %d is missing.",n));
   return(b);
@@ -95,8 +103,11 @@ FeaBeam* FeaBeams::GetFeaBeam(const unsigned n){
 FeaBeam* FeaBeams::GetFeaBeam(const std::string name){
   FeaBeam *b=NULL;
   for(unsigned n=0;n<BeamCount;n++){
-    b=FeaBeamList[n];
-    if(b->GetIdName()==name)break;
+    FeaBeam *candidate=FeaBeamList[n];
+    if(candidate && candidate->GetIdName()==name){
+      b=candidate;
+      break;
+    }
   }
   if(!b)fun::Run_ExceptioonFun(fun::PrintStr("FeaBeam \"%s\" is missing.",name.c_str()));
 
@@ -106,9 +117,9 @@ FeaBeam* FeaBeams::GetFeaBeam(const std::string name){
 //==============================================================================
 /// Create the Fea Nodes in Chrono 
 //==============================================================================
-void FeaBeams::ConfigNodes(const JChronoData chdata){
+void FeaBeams::ConfigNodes(const JChronoData &chdata){
   for(unsigned cn=0;cn<chdata.GetNodeCount();cn++){
-    JChNodeFea *node=new JChNodeFea(*chdata.GetNode(cn));
+    const JChNodeFea *node=chdata.GetNode(cn);
     auto chnode=std::make_shared<ChNodeFEAxyzrot>(chrono::ChFrame<>(fdsch::Real3ToChVec(node->GetPos())));
     chnode->SetMass (node->GetMass());
     chnode->SetFixed(node->GetFixed());
@@ -121,23 +132,22 @@ void FeaBeams::ConfigNodes(const JChronoData chdata){
       //-Apply initial linear velocity
       if(vlinini!=TFloat3(0))chnode->SetPosDt  (fdsch::Real3ToChVec(vlinini));
       //-Apply initial angular velocity
-      if(vangini!=TFloat3(0))chnode->SetAngVelLocal(fdsch::Real3ToChVec(vangini));
+      if(vangini!=TFloat3(0))chnode->SetAngVelParent(fdsch::Real3ToChVec(vangini));
     }
-    FeaNodeList.push_back(chnode);
+    FeaEndNodeList.push_back(chnode);
     GbMesh->AddNode(chnode);
   }
-  NodeCount=(unsigned)FeaNodeList.size();
 }
 
 //==============================================================================
 /// Adds a new Builder to the vector
 //==============================================================================
-void FeaBeams::AddFeaBeam(JChBodyFEA* body,bool simulate2d,const double dp){
+void FeaBeams::AddFeaBeam(JChBodyFea* body,bool simulate2d,const double dp){
   if(body){
-    const std::string tx=fun::PrintStr("%s element is not allowed yet.",body->TypeFEAToStr().c_str());
-    switch(body->GetTypeFEA())  {
-      case JChBodyFEA::TpBodyFEA::BeamEuler: AddBeamEuler(body,simulate2d,dp); break;
-      default: fun::Run_ExceptioonFun("BodyFEA type not allowed.");                   break;
+    const std::string tx=fun::PrintStr("%s element is not allowed yet.",body->TypeFeaToStr().c_str());
+    switch(body->GetTypeFea())  {
+      case JChBodyFea::TpBodyFea::BeamEuler: AddBeamEuler(body,simulate2d,dp); break;
+      default: fun::Run_ExceptioonFun("BodyFea type not allowed.");                   break;
     }
   }else fun::Run_ExceptioonFun("The FEA body is missing.");
 }
@@ -145,12 +155,72 @@ void FeaBeams::AddFeaBeam(JChBodyFEA* body,bool simulate2d,const double dp){
 //==============================================================================
 /// Adds a new BeamEuler to the vector
 //==============================================================================
-void FeaBeams::AddBeamEuler(JChBodyFEA* body,bool simulate2d,const double dp){
+void FeaBeams::AddBeamEuler(JChBodyFea* body,bool simulate2d,const double dp){
   BeamEuler *feabeam=NULL;
-  feabeam=new BeamEuler(body,simulate2d,dp,FeaNodeList,GbMesh);
+  feabeam=new BeamEuler(body,simulate2d,dp,FeaEndNodeList,GbMesh);
   if(!feabeam)fun::Run_ExceptioonFun("Cannot add a null object of BeamIga.");
   FeaBeamList.push_back(feabeam);
   BeamCount=(unsigned)FeaBeamList.size();
+  NodeCount=0;
+  for(unsigned b=0;b<BeamCount;b++)if(FeaBeamList[b])NodeCount+=FeaBeamList[b]->GetNodeCount();
+}
+
+//==============================================================================
+/// Gets the restart state for all FEA nodes
+//==============================================================================
+void FeaBeams::GetRestartState(unsigned feanodecount,unsigned* fearefs
+  ,tdouble3* feapos,double* fearot,tdouble3* feavel,tdouble3* feaomega
+  ,tdouble3* feaacc,tdouble3* fearotacc)const{
+  if(feanodecount!=NodeCount) fun::Run_ExceptioonFun("FEA node count does not match in GetRestartState.");
+  unsigned cnode=0;
+  for(unsigned b=0;b<BeamCount;b++){
+    const FeaBeam* beam=FeaBeamList[b];
+    if(!beam)fun::Run_ExceptioonFun("FEA beam is missing in GetRestartState.");
+    const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& nodes=beam->GetNodes();
+    for(unsigned n=0;n<unsigned(nodes.size());n++,cnode++){
+      auto node=nodes[n];
+      if(!node)fun::Run_ExceptioonFun("FEA node is missing in GetRestartState.");
+      fearefs[cnode]=node->GetRef();
+      feapos[cnode]=TDouble3(node->GetPos().x(),node->GetPos().y(),node->GetPos().z());
+      fearot[cnode*4+0]=node->GetRot().e0();
+      fearot[cnode*4+1]=node->GetRot().e1();
+      fearot[cnode*4+2]=node->GetRot().e2();
+      fearot[cnode*4+3]=node->GetRot().e3();
+      feavel[cnode]=TDouble3(node->GetPosDt().x(),node->GetPosDt().y(),node->GetPosDt().z());
+      feaomega[cnode]=TDouble3(node->GetAngVelParent().x(),node->GetAngVelParent().y(),node->GetAngVelParent().z());
+      feaacc[cnode]=TDouble3(node->GetPosDt2().x(),node->GetPosDt2().y(),node->GetPosDt2().z());
+      fearotacc[cnode]=TDouble3(node->GetAngAccParent().x(),node->GetAngAccParent().y(),node->GetAngAccParent().z());
+    }
+  }
+}
+
+//==============================================================================
+/// Sets the restart state for all FEA nodes
+//==============================================================================
+void FeaBeams::SetRestartState(unsigned feanodecount,const unsigned* fearefs
+  ,const tdouble3* feapos,const double* fearot,const tdouble3* feavel
+  ,const tdouble3* feaomega,const tdouble3* feaacc,const tdouble3* fearotacc){
+  if(feanodecount!=NodeCount) fun::Run_ExceptioonFun("FEA node count does not match in SetRestartState.");
+  unsigned cnode=0;
+  for(unsigned b=0;b<BeamCount;b++){
+    FeaBeam* beam=FeaBeamList[b];
+    if(!beam)fun::Run_ExceptioonFun("FEA beam is missing in SetRestartState.");
+    const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& nodes=beam->GetNodes();
+    for(unsigned n=0;n<unsigned(nodes.size());n++,cnode++){
+      auto node=nodes[n];
+      if(!node)fun::Run_ExceptioonFun("FEA node is missing in SetRestartState.");
+      //-Check if refs match to ensure consistency
+      if(fearefs[cnode]!=node->GetRef()) fun::Run_ExceptioonFun("FEA node references do not match in SetRestartState.");
+      node->SetPos(fdsch::Real3ToChVec(feapos[cnode]));
+      chrono::ChQuaternion<> qrot(fearot[cnode*4+0],fearot[cnode*4+1],fearot[cnode*4+2],fearot[cnode*4+3]);
+      node->SetRot(qrot);
+      node->SetPosDt(fdsch::Real3ToChVec(feavel[cnode]));
+      node->SetAngVelParent(fdsch::Real3ToChVec(feaomega[cnode]));
+      node->SetPosDt2(fdsch::Real3ToChVec(feaacc[cnode]));
+      node->SetAngAccParent(fdsch::Real3ToChVec(fearotacc[cnode]));
+    }
+    beam->TransferData(0);
+  }
 }
 
 //##############################################################################
@@ -161,12 +231,12 @@ void FeaBeams::AddBeamEuler(JChBodyFEA* body,bool simulate2d,const double dp){
 //==============================================================================
 /// Constructor.
 //==============================================================================
-FeaBeam::FeaBeam(JChBodyFEA* bodyFEA,TpFeaBeam tpfeabeam,bool simulate2d,const double dp)
+FeaBeam::FeaBeam(JChBodyFea* bodyFea,TpFeaBeam tpfeabeam,bool simulate2d,const double dp)
   :FeaBeamType(tpfeabeam),ClassName("FeaBeam"),Simulate2D(simulate2d),Dp(dp)
 {
   Reset();
-  NodeCount=bodyFEA->GetNodeCount();
-  BodyFEA=bodyFEA;
+  NodeCount=bodyFea->GetNodeCount();
+  BodyFea=bodyFea;
 }
 
 //==============================================================================
@@ -183,7 +253,7 @@ FeaBeam::~FeaBeam()
 void FeaBeam::Reset(){
   NodeCount=0;
   SegCount=0;
-  BodyFEA=NULL;
+  BodyFea=NULL;
   LoadContainer=NULL;
   Yref=PointR=0.0;
   PointA=PointB=TDouble3(DBL_MAX);
@@ -198,10 +268,10 @@ void FeaBeam::Reset(){
 //==============================================================================
 void FeaBeam::CheckDataSize(){
   const std::string msg1="The number of nodes used by ";
-  const std::string msg2=fun::PrintStr("are different from the number of nodes of the current FeaBeam. (BodyFEA: %s).",BodyFEA->IdName.c_str());
+  const std::string msg2=fun::PrintStr("are different from the number of nodes of the current FeaBeam. (BodyFea: %s).",BodyFea->IdName.c_str());
 
   const unsigned chnodecount=NodeCount;
-  if(NodeCount!=(unsigned)BodyFEA->GetNodeCount())fun::Run_ExceptioonFun(fun::PrintStr("%s DualSPHysics %s",msg1.c_str(),msg2.c_str()));
+  if(NodeCount!=(unsigned)BodyFea->GetNodeCount())fun::Run_ExceptioonFun(fun::PrintStr("%s DualSPHysics %s",msg1.c_str(),msg2.c_str()));
   if(NodeCount!=(unsigned)chnodecount)						fun::Run_ExceptioonFun(fun::PrintStr("%s Chrono %s",msg1.c_str(),msg2.c_str()));
 }
 
@@ -273,14 +343,16 @@ void FeaBeam::GetGlobalBeamSize(const tdouble3 dir,const tdouble3 size,double &w
 /// Transfers forces from DSPH to Chrono
 //==============================================================================
 void FeaBeam::TransferForces(const tfloat3 fcoef){
-  if(!BodyFEA->GetFixed()){
+  if(!BodyFea->GetFixed()){
     CheckDataSize();
     if (UseLinLoads)LinearLoads (fcoef);
     else            ForceOnNodes(fcoef);
-    BodyFEA->ResetForce();
-    BodyFEA->ResetVel  ();
-    BodyFEA->ResetAce  ();
-    BodyFEA->ResetLoad ();
+    if(!Simulate2D) TorqueOnNodes(fcoef);
+    BodyFea->ResetForce ();
+    BodyFea->ResetTorque();
+    BodyFea->ResetVel   ();
+    BodyFea->ResetAce   ();
+    BodyFea->ResetLoad  ();
   }
 }
 
@@ -290,12 +362,15 @@ void FeaBeam::TransferForces(const tfloat3 fcoef){
 void FeaBeam::TransferData(double dt){
   CheckDataSize();
   //-Temporal arrays
-  tdouble3* pos=nullptr,*force=nullptr,*vel=nullptr,*ace=nullptr;
+  tdouble3* pos=nullptr,*force=nullptr, *torq=nullptr,*vel=nullptr,*ace=nullptr;
+  tdouble4* rot=nullptr;
   try{
     pos  =new tdouble3[NodeCount]; //-Store positions
     force=new tdouble3[NodeCount]; //-Store forces
+    torq =new tdouble3[NodeCount]; //-Store torques
     vel  =new tdouble3[NodeCount]; //-Store velocities
     ace  =new tdouble3[NodeCount]; //-Store accelerations
+    rot  =new tdouble4[NodeCount]; //-Store rotations
   }
   catch(const std::bad_alloc){ fun::Run_ExceptioonFun(fun::PrintStr("Could not allocate the requested memory.")); }
 
@@ -308,41 +383,51 @@ void FeaBeam::TransferData(double dt){
     tdouble3 veln  =TDouble3(node->GetPosDt().x(),Simulate2D?0:node->GetPosDt().y(),node->GetPosDt().z()); //-Get node velocity
     tdouble3 acen  =TDouble3(node->GetPosDt2().x(),Simulate2D?0:node->GetPosDt2().y(),node->GetPosDt2().z()); //-Get node acceleration
     tdouble3 forcen=TDouble3(node->GetForce().x(),Simulate2D?0:node->GetForce().y(),node->GetForce().z()); //-Get node force
+    tdouble3 torqn =TDouble3(node->GetTorque().x(),Simulate2D?0:node->GetTorque().y(),node->GetTorque().z()); //-Get node torque
     tdouble3 velann=TDouble3(Simulate2D?0:node->GetAngVelParent().x(),node->GetAngVelParent().y(),Simulate2D?0:node->GetAngVelParent().z()); //-Get node angular velocity
+    const auto qrot=node->GetRot();
+    tdouble4 rotn=TDouble4(qrot.e0(),qrot.e1(),qrot.e2(),qrot.e3()); //-Get node rotation
     //tdouble3 disn  =dt>0.0?TDouble3(veln.x*dt,veln.y*dt,veln.z*dt):TDouble3(0); //-Calculates the displacement
     //-Store data
-    if(pos && force && vel && ace){
+    if(pos && force && vel && ace && rot){
       pos  [n]=posn;
       force[n]=forcen;
+      torq [n]=torqn;
       vel  [n]=veln;
       ace  [n]=acen;
+      rot  [n]=rotn;
     }
     else fun::Run_ExceptioonFun(fun::PrintStr("Could not allocate the requested memory for the arrays of %d nodes.", NodeCount));
 
     //-Overwrite node data to avoid Y-Movement for 2D-Simulations
-    node->SetPos     (fdsch::Real3ToChVec(posn));
-    node->SetPosDt  (fdsch::Real3ToChVec(veln));
-    node->SetPosDt2(fdsch::Real3ToChVec(acen));
-    node->SetForce   (fdsch::Real3ToChVec(forcen));
+    node->SetPos         (fdsch::Real3ToChVec(posn));
+    node->SetPosDt       (fdsch::Real3ToChVec(veln));
+    node->SetPosDt2      (fdsch::Real3ToChVec(acen));
+    node->SetForce       (fdsch::Real3ToChVec(forcen));
+    node->SetTorque      (fdsch::Real3ToChVec(torqn));
     node->SetAngVelParent(fdsch::Real3ToChVec(velann)); //-Not store for SPH. It is only written back in Chrono to avoid movements at X and Z in 2D.
   }
 
   //-Check for Not-A-Number values
   //-Comprueba que no haya valores no numericos.
   if(fdsch::CheckForNaNs(pos,NodeCount))
-    fun::Run_ExceptioonFun(fun::PrintStr("Some node position is a Not-A-Number value \'%s\'. It could happen because the forces are very high for the elasticity parameters of the body.",BodyFEA->IdName.c_str()));
+    fun::Run_ExceptioonFun(fun::PrintStr("Some node position is a Not-A-Number value \'%s\'. It could happen because the forces are very high for the elasticity parameters of the body.",BodyFea->IdName.c_str()));
 
   //-Write data to FEA body
-  BodyFEA->UpdatePos  (pos);
-  BodyFEA->UpdateForce(force);
-  BodyFEA->UpdateVel  (vel);
-  BodyFEA->UpdateAce  (ace);
+  BodyFea->UpdatePos   (pos);
+  BodyFea->UpdateForce (force);
+  BodyFea->UpdateTorque(torq);
+  BodyFea->UpdateVel   (vel);
+  BodyFea->UpdateAce   (ace);
+  BodyFea->UpdateRot   (rot);
 
   //-Deletes temporal lists
   delete[] pos;   pos=NULL;
   delete[] force; force=NULL;
+  delete[] torq;  torq=NULL;
   delete[] vel;   vel=NULL;
   delete[] ace;   ace=NULL;
+  delete[] rot;   rot=NULL;
 
   //-Transfer loads to DSPH
   if(UseLinLoads){
@@ -358,10 +443,10 @@ void FeaBeam::TransferData(double dt){
       tdouble3 loadb=TDouble3(chloadb.x(),Simulate2D?0:chloadb.y(),chloadb.z()); //-Get beam load
       //-Store data
       if(load)load[n]=loadb;
-      else fun::Run_ExceptioonFun(fun::PrintStr("Could not allocate the requested memory for the arrays of %d nodes.", NodeCount));
+      else fun::Run_ExceptioonFun(fun::PrintStr("Could not allocate the requested memory for the arrays of %d nodes.",NodeCount));
       chload->GetLoader()->SetForcePerUnit(fdsch::Real3ToChVec(loadb));
     }
-    BodyFEA->UpdateLoad(load);
+    BodyFea->UpdateLoad(load);
     delete[] load;  load=NULL;
   }
 }
@@ -370,12 +455,12 @@ void FeaBeam::TransferData(double dt){
 /// Transfers linear forces on nodes from DSPH to Chrono
 //==============================================================================
 void FeaBeam::ForceOnNodes(const tfloat3 fcoef) {
-  const tdouble3 *forcein=BodyFEA->GetForceArray();  ///<Forces to apply from DualSPHysics
-                                                     //-Loop to set the force of each node
+  const tdouble3 *forcein=BodyFea->GetForceArray();  ///<Forces to apply from DualSPHysics
+  //-Loop to set the force of each node
   for(unsigned n=0;n<NodeCount;n++){
     tdouble3 forc=forcein[n]; ///<The current force value
     tfloat3 torq=TFloat3(0);  ///<The current torsional force value
-                              //if(!Simulate2D) torque=torquein[n]; ///<The current torsional force value
+    //if(!Simulate2D) torque=torquein[n]; ///<The current torsional force value
     ChVector3d chforce=fdsch::Real3ToChVec(forc);
     //-Multiplies the force by the coefficient introduced by user.
     if(fcoef!=TFloat3(FLT_MAX))chforce=ChVector3d(chforce.x()*fcoef.x,chforce.y()*fcoef.y,chforce.z()*fcoef.z);
@@ -389,17 +474,32 @@ void FeaBeam::ForceOnNodes(const tfloat3 fcoef) {
 /// Transfers linear loads along beam by using a container from DSPH to Chrono
 //==============================================================================
 void FeaBeam::LinearLoads(const tfloat3 fcoef){
-  const tdouble3 *loadin=BodyFEA->GetLoadArray();  ///<Loads to apply from DualSPHysics
+  const tdouble3 *loadin=BodyFea->GetLoadArray();  ///<Loads to apply from DualSPHysics
   //-Loop to set the linear load of each beam
   for(unsigned n=0;n<SegCount;n++){
     tdouble3 forc=loadin[n]; ///<The current force value
     tfloat3 torq=TFloat3(0);  ///<The current torsional force value
-                              //if(!Simulate2D) torque=torquein[n]; ///<The current torsional force value
     ChVector3d chforce=fdsch::Real3ToChVec(forc);
     //-Multiplies the force by the coefficient introduced by user.
     if(fcoef!=TFloat3(FLT_MAX))chforce=ChVector3d(chforce.x()*fcoef.x,chforce.y()*fcoef.y,chforce.z()*fcoef.z);
     auto chload=std::shared_ptr<ChLoadBeamWrenchDistributed>(LoadList[n]);
     chload->GetLoader()->SetForcePerUnit(chforce);
+  }
+}
+
+//==============================================================================
+/// Transfers torques on nodes from DSPH to Chrono
+//==============================================================================
+void FeaBeam::TorqueOnNodes(const tfloat3 tcoef){
+  const tdouble3 *torqin=BodyFea->GetTorqueArray();  ///<Torques to apply from DualSPHysics
+  //-Loop to set the torque of each node
+  for(unsigned n=0;n<NodeCount;n++){
+    tdouble3 torq=torqin[n]; ///<The current torque value
+    ChVector3d chtorq=fdsch::Real3ToChVec(torq);
+    //-Multiplies the torque by the coefficient introduced by user.
+    if(tcoef!=TFloat3(FLT_MAX))chtorq=ChVector3d(chtorq.x()*tcoef.x,chtorq.y()*tcoef.y,chtorq.z()*tcoef.z);
+    auto node=std::shared_ptr<ChNodeFEAxyzrot>(NodeList[n]); ///<The current node
+    node->SetTorque(chtorq);
   }
 }
 
@@ -425,8 +525,9 @@ bool FeaBeam::CheckDisplacement(const double max,const double dt){
 //==============================================================================
 /// Create FEA nodes
 //==============================================================================
-void FeaBeam::CreateNodes(const unsigned build,const tdouble3 dir,const std::shared_ptr<ChMesh> gbmesh){
-  NodeCount=BodyFEA->GetNodeCount();
+void FeaBeam::CreateNodes(const unsigned build,const tdouble3 dir
+  ,const std::shared_ptr<ChMesh> gbmesh){
+  NodeCount=BodyFea->GetNodeCount();
   NodeList.clear(); 
   NodeList.resize(NodeCount);
   
@@ -447,18 +548,27 @@ void FeaBeam::CreateNodes(const unsigned build,const tdouble3 dir,const std::sha
 //==============================================================================
 void FeaBeam::ApplyInitialVel(){
   //-Loads initial velocities
-  const tfloat3 vlinini=BodyFEA->GetLinearVelini();
-  const tfloat3 vangini=BodyFEA->GetAngularVelini();
+  const tfloat3 vlinini=BodyFea->GetLinearVelini();
+  const tfloat3 vangini=BodyFea->GetAngularVelini();
+  const tfloat3 nodeAvlin=BodyFea->GetNodeA().GetLinearVelini();
+  const tfloat3 nodeBvlin=BodyFea->GetNodeB().GetLinearVelini();
+  const tfloat3 nodeAvang=BodyFea->GetNodeA().GetAngularVelini();
+  const tfloat3 nodeBvang=BodyFea->GetNodeB().GetAngularVelini();
+  const bool useBodyLin=(vlinini!=TFloat3(0));
+  const bool useBodyAng=(vangini!=TFloat3(0));
+  const bool useNodeLin=(nodeAvlin!=TFloat3(0) || nodeBvlin!=TFloat3(0));
+  const bool useNodeAng=(nodeAvang!=TFloat3(0) || nodeBvang!=TFloat3(0));
 
   //-Apply initial velocities
-  if(vlinini!=TFloat3(0) || vangini!=TFloat3(0)){
-    //-Transfers the force DSPH->Chrono
+  if(useBodyLin || useBodyAng || useNodeLin || useNodeAng){
+    //-Transfers the initial velocities DSPH->Chrono
     for(unsigned n=0;n<NodeCount;n++){
       auto node=std::shared_ptr<ChNodeFEAxyzrot>(NodeList[n]); ///<The current node
-      //-Apply initial linear velocity
-      if(vlinini!=TFloat3(0) && node->GetPosDt()==ChVector3d(0))   node->SetPosDt  (fdsch::Real3ToChVec(vlinini));
-      //-Apply initial angular velocity
-      if(vangini!=TFloat3(0) && node->GetAngVelLocal()==ChVector3d(0)) node->SetAngVelLocal(fdsch::Real3ToChVec(vangini));
+      const double f=(NodeCount>1? double(n)/double(NodeCount-1): 0.);
+      const tfloat3 vlin=(useBodyLin? vlinini: (useNodeLin? InterpFloat3(nodeAvlin,nodeBvlin,f): TFloat3(0)));
+      const tfloat3 vang=(useBodyAng? vangini: (useNodeAng? InterpFloat3(nodeAvang,nodeBvang,f): TFloat3(0)));
+      if(vlin!=TFloat3(0))node->SetPosDt(fdsch::Real3ToChVec(vlin));
+      if(vang!=TFloat3(0))node->SetAngVelParent(fdsch::Real3ToChVec(vang));
     }
   }
 }
@@ -469,7 +579,7 @@ void FeaBeam::ApplyInitialVel(){
 //void FeaBeam::SortNodes(const tdouble3 dir){
 //  //tdouble3 fn=fdsch::ChVecToDouble3(NodeList.front()->GetPos()); //-First node position
 //  //tdouble3 ln=fdsch::ChVecToDouble3(NodeList.back() ->GetPos()); //-Last node position
-//  //if((PointAFixed && ln==PointA) || (PointBFixed && ln==PointB))std::reverse(std::begin(NodeList), std::end(NodeList));
+//  //if((PointAFixed && ln==PointA) || (PointBFixed && ln==PointB))std::reverse(std::begin(NodeList),std::end(NodeList));
 //  tdouble3 fn=fdsch::ChVecToDouble3(NodeList.front()->GetPos())*dir; //-First node position
 //  tdouble3 ln=fdsch::ChVecToDouble3(NodeList.back() ->GetPos())*dir; //-Last node position
 //  if(fun::IsGtEqual(fn,ln,DBL_EPSILON))std::reverse(std::begin(NodeList),std::end(NodeList));
@@ -482,10 +592,10 @@ void FeaBeam::ApplyInitialVel(){
 //==============================================================================
 /// Constructor.
 //==============================================================================
-BeamEuler::BeamEuler(JChBodyFEA* bodyFEA,bool simulate2d,const double dp
-                     ,std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
-                     ,std::shared_ptr<chrono::fea::ChMesh> gbmesh)
-  :FeaBeam(bodyFEA,TpFeaBeam::Euler,simulate2d,dp)
+BeamEuler::BeamEuler(JChBodyFea* bodyFea,bool simulate2d,const double dp
+  ,std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
+  ,std::shared_ptr<chrono::fea::ChMesh> gbmesh)
+  :FeaBeam(bodyFea,TpFeaBeam::Euler,simulate2d,dp)
 {
   Config(feanodelist,gbmesh);
 }
@@ -494,7 +604,7 @@ BeamEuler::BeamEuler(JChBodyFEA* bodyFEA,bool simulate2d,const double dp
 /// Destructor.
 //==============================================================================
 BeamEuler::~BeamEuler(){
-  delete LoadContainer.get();	LoadContainer=NULL;
+  LoadContainer.reset();
   BeamList.clear();
   NodeList.clear();
   LoadList.clear();
@@ -504,8 +614,8 @@ BeamEuler::~BeamEuler(){
 /// Initialisation of variables.
 //==============================================================================
 void BeamEuler::Reset(){
-  ChronoBuilder=NULL;
-  LoadContainer=NULL;
+  ChronoBuilder.reset();
+  LoadContainer.reset();
 }
 
 //==============================================================================
@@ -513,14 +623,14 @@ void BeamEuler::Reset(){
 //==============================================================================
 void BeamEuler::Config(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
                        ,std::shared_ptr<chrono::fea::ChMesh> gbmesh){
-  JChBeamEuler *beam=(JChBeamEuler*)BodyFEA;
-  if(!beam) fun::Run_ExceptioonFun("Cannot configure a null BodyFEA.");
-  //const double mass=BodyFEA->GetMass();
-  const JChBodyFEA::TpBuild build=BodyFEA->GetBuild();
+  JChBeamEuler *beam=(JChBeamEuler*)BodyFea;
+  if(!beam) fun::Run_ExceptioonFun("Cannot configure a null BodyFea.");
+  //const double mass=BodyFea->GetMass();
+  const JChBodyFea::TpBuild build=BodyFea->GetBuild();
     
   //-Get allowed collision overlap
-  //const JChBodyFEA::TpCollisionFEA cmode=BodyFEA->GetCollisionMode();
-  const double coverlap=BodyFEA->GetCollisionOverlap();
+  //const JChBodyFea::TpCollisionFea cmode=BodyFea->GetCollisionMode();
+  const double coverlap=BodyFea->GetCollisionOverlap();
   PointR=coverlap;
 
   //-Read Data from DSPH
@@ -532,7 +642,7 @@ void BeamEuler::Config(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
   const unsigned refB=nodeB.GetRef();
   PointAFixed=nodeA.GetFixed();
   PointBFixed=nodeB.GetFixed();
-  UseLinLoads=BodyFEA->GetUseLinLoads();
+  UseLinLoads=BodyFea->GetUseLinLoads();
 
   //-Build nodes
   auto chnodeA=fdsch::GetFeaNodeByRef(refA,gbmesh->GetNodes());
@@ -563,7 +673,7 @@ void BeamEuler::Config(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
   const double diameter=sec.Radius*2;
   //-Configures the section
   std::shared_ptr<ChBeamSectionEulerAdvanced> section=std::make_shared<ChBeamSectionEulerAdvanced>(); //-The pointer to section
-  if(beam->GetShape()==JChBodyFEA::TpShape::Circular) {
+  if(beam->GetShape()==JChBodyFea::TpShape::Circular) {
     section->SetAsCircularSection(diameter);
     section->SetCircular(true);
     if(!coverlap)PointR=sec.Radius; //Set the radius as the allowed ditance to overlap
@@ -587,7 +697,7 @@ void BeamEuler::Config(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
   //section->SetAxialRigidMul(sec.AxRigMul);
 
   //-Create and Build the beam
-  if(build==JChBodyFEA::TpBuild::Auto){ //-Auto
+  if(build==JChBodyFea::TpBuild::Auto){ //-Auto
     //-Use the ChBuilderBeamEuler tool for creating a straight rod divided in Nel elements
     SegCount=beam->GetSegmentCount();
     BeamList.clear(); BeamList.resize(SegCount);
@@ -599,10 +709,12 @@ void BeamEuler::Config(std::vector<std::shared_ptr<ChNodeFEAxyzrot>> feanodelist
     NodeList=ChronoBuilder->GetLastBeamNodes();
     BeamList=ChronoBuilder->GetLastBeamElements();
   }
-  else if(build==JChBodyFEA::TpBuild::Manual){
+  else if(build==JChBodyFea::TpBuild::Manual){
     CreateNodes(build,dir,gbmesh);
     const unsigned segcount=NodeCount-1;
-    BeamList.clear(); BeamList.resize(SegCount);
+    BeamList.clear();
+    BeamList.reserve(segcount);
+    SegCount=segcount;
     //-Add poinA and pointB
     NodeList[0       ]=chnodeA;
     NodeList[segcount]=chnodeB;

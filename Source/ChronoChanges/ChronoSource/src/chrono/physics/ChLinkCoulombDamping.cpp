@@ -9,7 +9,7 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
-// Author: Ivan Martinez-Estevez
+// Author: Ivan Martinez Estevez
 // =============================================================================
 
 #include "chrono/physics/ChLinkCoulombDamping.h"

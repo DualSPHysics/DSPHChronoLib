@@ -141,7 +141,7 @@ class ChApi ChLinkNodeFrame : public ChLinkBase {
     virtual void LoadConstraintJacobians() override;
     virtual void ConstraintsFetch_react(double factor = 1) override;
 
-  protected:  //<vs_dsphchanges>: Allow hierarchy for ChLinkNodeRotFrame
+  private:
     ChVector3d m_react;
 
     // used as an interface to the solver.

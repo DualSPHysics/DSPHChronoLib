@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -26,7 +26,7 @@
 //:#   para desacoplarlo de Mesh (21-05-2020).
 //:# - Se modifica el tipo de datos del array Forces de FeaBeam (11-06-2020).
 //:# - Se eliminan los arrays Forces, Velocities y Positions de esta clase y la tranferencia
-//:#   de informacion se realiza mediante los arrays de la clase JChBodyFEA (17-07-2020).
+//:#   de informacion se realiza mediante los arrays de la clase JChBodyFea (17-07-2020).
 //:# - Las funciones ApplyForces() y TransferData() se convierten en funciones
 //:#   virtuales puras (17-07-2020).
 //:# - Se incorpora el atributo Simulate2D y Yref para restringir el movimiento en Y (17-07-2020).
@@ -89,26 +89,30 @@ public:
 private:
   unsigned BeamCount;                   ///<Number of FeaBeam objects stored in the vector
   unsigned NodeCount;                   ///<Number of NodeBeam objects stored in the vector
-  std::vector<FeaBeam*> FeaBeamList;	  ///<Vector of FeaBeam objects		
-  std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> FeaNodeList;	  ///<Vector of ChNodeFEAxyzrot		
+  std::vector<FeaBeam*> FeaBeamList;  	///<Vector of FeaBeam objects	defined in the Xml
+  std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> FeaEndNodeList;  ///<Vector of ChNodeFEAxyzrot		
   
   std::shared_ptr<chrono::fea::ChMesh> GbMesh;	///<Chrono global mesh that contains the FEA
 
   void Reset();
-  void AddBeamEuler(JChBodyFEA* body,bool simulate2d,const double dp);
+  void AddBeamEuler(JChBodyFea* body,bool simulate2d,const double dp);
 
 public:
   FeaBeams();  ///Constructor
   ~FeaBeams(); ///Destructor
 
-  std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> GetFeaNodeList(){return (FeaNodeList);}///<Returns the Fea Node List
-  std::shared_ptr<chrono::fea::ChMesh> GetGbMesh() { return (GbMesh);} ///<Returns a Global Mesh
+  const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>>& GetFeaNodeList()const{return(FeaEndNodeList);}///<Returns the Fea Node List
+  std::shared_ptr<chrono::fea::ChMesh> GetGbMesh()const{ return(GbMesh);} ///<Returns a Global Mesh
+  unsigned GetNodeCount()const{ return(NodeCount); } ///<Returns the total number of nodes in all FEA beams.
   
   FeaBeam* GetFeaBeam(const unsigned n);    ///<Returns a FeaBeam by index
   FeaBeam* GetFeaBeam(const std::string n); ///<Returns a FeaBeam by IdName
 
-  void ConfigNodes(const JChronoData chdata);
-  void AddFeaBeam(JChBodyFEA* body,bool simulate2d,const double dp);
+  void ConfigNodes(const JChronoData &chdata);
+  void AddFeaBeam(JChBodyFea* body,bool simulate2d,const double dp);
+
+  void GetRestartState(unsigned feanodecount, unsigned* fearefs, tdouble3* feapos, double* fearot, tdouble3* feavel, tdouble3* feaomega, tdouble3* feaacc, tdouble3* fearotacc)const;
+  void SetRestartState(unsigned feanodecount, const unsigned* fearefs, const tdouble3* feapos, const double* fearot, const tdouble3* feavel, const tdouble3* feaomega, const tdouble3* feaacc, const tdouble3* fearotacc);
 
 };
 
@@ -124,7 +128,7 @@ protected:
   const double Dp;                ///<Distance between particles [m].
   unsigned NodeCount;             ///<Number of nodes.
   unsigned SegCount;              ///<Number of segments or beams.
-  JChBodyFEA *BodyFEA;            ///<BodyFEA from DualSPHysics
+  JChBodyFea *BodyFea;            ///<BodyFea from DualSPHysics
   bool Simulate2D;                ///<True for 2D Simulations.
   const TpFeaBeam FeaBeamType;    ///<Type of FeaBeam.
   double Yref;                    ///<Reference at Y axis for 2D simulations.
@@ -150,13 +154,16 @@ protected:
   //void SortNodes(const tdouble3 dir);
   void ForceOnNodes(const tfloat3 fcoef);
   void LinearLoads(const tfloat3 fcoef); 
+  void TorqueOnNodes(const tfloat3 tcoef);
+
 public:
 
-  FeaBeam(JChBodyFEA* bodyFEA,const TpFeaBeam tpfeabeam,bool simulate2d,const double dp);
+  FeaBeam(JChBodyFea* bodyFea,const TpFeaBeam tpfeabeam,bool simulate2d,const double dp);
   ~FeaBeam();
 
-  JChBodyFEA* GetBodyFEA()const{ return(BodyFEA);         } ///<Returns the BodyFEA from DualSPHysics
-  std::string GetIdName() const{ return(BodyFEA->IdName); } ///<Returns the string name of BodyFEA
+  JChBodyFea* GetBodyFea()const{ return(BodyFea);         } ///<Returns the BodyFea from DualSPHysics
+  std::string GetIdName() const{ return(BodyFea->IdName); } ///<Returns the string name of BodyFea
+  unsigned GetNodeCount()const{ return(NodeCount); } ///<Returns the number of beam nodes.
   
   std::shared_ptr<chrono::ChLoadContainer> GetLoadContainer()const{ return(LoadContainer); } ///<Returns the Chrono LoadContainer
 
@@ -171,7 +178,7 @@ public:
   double GetUseLinLoads()const{return(UseLinLoads);}///<Returns the if the use of linear loads is enabled or not
   void   SetUseLinLoads( bool u){UseLinLoads=u;}    ///<Establishes the use or not of linear loads
 
-  std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>>  GetNodes()const{return (NodeList);}///<Returns the list of FE nodes
+  const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>>& GetNodes()const{return(NodeList);}///<Returns the list of FE nodes
 };
 
 //##############################################################################
@@ -184,7 +191,7 @@ private:
   std::vector<std::shared_ptr<chrono::fea::ChElementBeamEuler>> BeamList;///<List of Euler-Bernoulli beams
 
 public:
-  BeamEuler(JChBodyFEA* bodyFEA,bool simulate2d,const double dp
+  BeamEuler(JChBodyFea* bodyFea,bool simulate2d,const double dp
             ,std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> feanodelist
             ,std::shared_ptr<chrono::fea::ChMesh> gbmesh);
   ~BeamEuler();	

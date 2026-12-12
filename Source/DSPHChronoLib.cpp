@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -22,25 +22,18 @@
 
 #include "chrono/fea/ChContactSurface.h"
 
-#ifndef DISABLE_CHRONO_OMP
-#define DISABLE_CHRONO_OMP
-#endif
 #ifndef DISABLE_CHRONO_GPU
 #define DISABLE_CHRONO_GPU
 #endif
 
-//==============================================================================
-#ifndef DISABLE_CHRONO_OMP
-#include "chrono_multicore/physics/ChSystemMulticore.h"
-#else
 #include "chrono/physics/ChSystem.h"
-#endif
 
 //-------- Physics dependencies ---------
 #include "chrono/physics/ChBodyEasy.h"
 #include "chrono/physics/ChSystemNSC.h"
 #include "chrono/physics/ChSystemSMC.h"
 #include "chrono/physics/ChContactMaterialNSC.h"
+#include "chrono/physics/ChContactMaterialSMC.h"
 #include "chrono/solver/ChSolver.h"
 
 //<vs_chronofea_ini>
@@ -61,6 +54,7 @@
 #include <string>
 #include <fstream>
 #include <memory.h>
+#include <cfloat>
 
 //From chrono utils
 #include "chrono/ChConfig.h"
@@ -84,7 +78,7 @@ using namespace ::chrono::fea;
 //-------------------------------------------------------------------------------------
 static std::string ChVersion() {
   //-Get Chrono version
-  std::string chver = CHRONO_VERSION; //<CHRONO_VERSION (major.minor.patch) is defined in ChConfig.h
+  std::string chver=CHRONO_VERSION; //<CHRONO_VERSION (major.minor.patch) is defined in ChConfig.h
   //-Remove the last character if it is a dot
   if (chver.size()>0 && chver[chver.size()-1]=='.')chver.erase(chver.size()-1);
   return chver;
@@ -94,29 +88,45 @@ static std::string ChVersion() {
 /// Constructor
 //==============================================================================
 DSPHChronoLib::DSPHChronoLib(const JChronoData &chdata)
-  : DsphChVersion("v9.0.26"),DsphChDate("08-10-2025")
-   ,DsphVersion("v5.4.366"),ChronoVersion(ChVersion()+".14")
+  : DsphChVersion("v9.1.5"),DsphChDate("11-12-2026")
+   ,DsphVersion("v6.0.34"),ChronoVersion(ChVersion()+".14")
    ,ClassName("DSPHChronoLib") {
 	Reset();
   //-Set path to Chrono data directory.
   SetChronoDataPath(CHRONO_DATA_DIR);
   DG=false;
   ChData=chdata;
+  GetChDefaultParams();
   OmpThreads=chdata.GetOmpThreads();
   //MaxIter=chdata.GetMaxIter();
-  UseSMC=chdata.GetContactMethod()==JChronoData::SMC?true:false;
+  UseSmc=chdata.GetContactMethod()==JChronoData::SMC?true:false;
 #ifndef DISABLE_CHRONO_FEA
-  UseFEA=chdata.GetUseFEA();
+  UseFea=chdata.GetUseFea();
 #endif //!DISABLE_CHRONO_FEA
   UseOmp=(OmpThreads<=1?false:true); //If UseOmp=true && OmpThreads<=1 throws a segmentation fault
   //-Config JChronoData
-  ChData.SetExecMode(UseOmp?"Multi Core":"Single Core");
+  ChData.SetExecMode(UseOmp?"Parallel (OpenMP)":"Single Core");
   //-Set index solver
-  SolverIx=fdsch::GetSolverChIxAuto(UseFEA,ChData);
+  if(ChData.GetSolverAuto()){
+    JChronoData chauto=ChData;
+    SolverIx=fdsch::GetSolverChIxAuto(UseFea,chauto);
+    ChData.SetSolver(chauto.GetSolver());
+    ChData.SetSolverAuto();
+  }else SolverIx=fdsch::GetSolverChIx(UseFea,ChData.GetSolver());
+  if(chdata.GetTimeStepper()==JChronoData::TpTStepperType::HHT && !UseFea)
+    fun::Run_ExceptioonFun("Chrono timestepper HHT is only supported for FEA bodies.");
   TimeStepperIx=fdsch::GetTimeStepperIndex(chdata.GetTimeStepper());
 #ifndef DISABLE_CHRONO_FEA
-  if(UseFEA)FeaBeamsObj=new FeaBeams();
+  if(UseFea)FeaBeamsObj=new FeaBeams();
 #endif //!DISABLE_CHRONO_FEA
+}
+
+//==============================================================================
+/// Destructor
+//==============================================================================
+DSPHChronoLib::~DSPHChronoLib(){
+  delete FeaBeamsObj;
+  FeaBeamsObj=NULL;
 }
 
 //==============================================================================
@@ -124,9 +134,11 @@ DSPHChronoLib::DSPHChronoLib(const JChronoData &chdata)
 //==============================================================================
 void DSPHChronoLib::Reset(){
   FeaBeamsObj=NULL;
-  UseFEA=UseSMC=UseOmp=false;
+  UseFea=UseSmc=UseOmp=false;
   OmpThreads=1;
   CollisionCoef=0;
+  LastChDt=0;
+  LastChSubsteps=1;
   SolverIx=0;
   TimeStepperIx=0;
 }
@@ -143,8 +155,8 @@ void DSPHChronoLib::PrintLicense()const{
 //==============================================================================
 std::string DSPHChronoLib::GetLicense()const{
   std::string tx="";
-  tx = tx + "\n <" + fun::StrUpper("DSPHCHRONOLIB") + "> Copyright (c) 2025 by ";
-  tx=tx+"\n I. Martinez-Estevez.\n";
+  tx=tx + "\n <" + fun::StrUpper("DSPHCHRONOLIB") + "> Copyright (c) 2026 by ";
+  tx=tx+"\n I. Martinez-Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581).\n";
   tx=tx+"\n EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.\n";
   tx=tx+"\n DSPHChronoLib is free software: you can redistribute it and/or"; 
   tx=tx+"\n modify it under the terms of the GNU Lesser General Public License";
@@ -162,6 +174,49 @@ std::string DSPHChronoLib::GetLicense()const{
   std::string appnamesub=fun::StrFillEnd("","=",unsigned(appname.size())+1);
   tx=tx+appname+appnamesub;
   return(tx);
+}
+
+//=============================================================================
+/// Completes the default parameters of Chrono if they are not defined in the XML.
+//=============================================================================
+
+void DSPHChronoLib::GetChDefaultParams(){
+  JChronoData::StMatCoef smat=ChData.GetMatCoef();
+
+  if(ChData.GetContactMethod()==JChronoData::SMC){
+    ChContactMaterialSMC mat;
+    if(smat.Kfric==FLT_MAX)       smat.Kfric=mat.GetSlidingFriction();
+    if(smat.Sfric==FLT_MAX)       smat.Sfric=mat.GetStaticFriction();
+    if(smat.Restitution==FLT_MAX) smat.Restitution=mat.GetRestitution();
+  }
+  else{
+    ChContactMaterialNSC mat;
+    if(smat.Kfric==FLT_MAX)       smat.Kfric=mat.GetSlidingFriction();
+    if(smat.Sfric==FLT_MAX)       smat.Sfric=mat.GetStaticFriction();
+    if(smat.Restitution==FLT_MAX) smat.Restitution=mat.GetRestitution();
+  }
+
+  ChContactMaterialSMC smcmat;
+  if(smat.Young==FLT_MAX)   smat.Young=smcmat.GetYoungModulus();
+  if(smat.Poisson==FLT_MAX) smat.Poisson=smcmat.GetPoissonRatio();
+  ChData.SetMatCoef(smat);
+
+  JChronoData::StNscParams nscp=ChData.GetNscParams();
+  ChContactMaterialNSC nscmat;
+  if(nscp.RollingFriction==FLT_MAX)    nscp.RollingFriction=nscmat.GetRollingFriction();
+  if(nscp.SpinningFriction==FLT_MAX)   nscp.SpinningFriction=nscmat.GetSpinningFriction();
+  if(nscp.DampingF==FLT_MAX)           nscp.DampingF=nscmat.GetDampingF();
+  if(nscp.Compliance==FLT_MAX)         nscp.Compliance=nscmat.GetCompliance();
+  if(nscp.ComplianceT==FLT_MAX)        nscp.ComplianceT=nscmat.GetComplianceT();
+  if(nscp.ComplianceRolling==FLT_MAX)  nscp.ComplianceRolling=nscmat.GetComplianceRolling();
+  if(nscp.ComplianceSpinning==FLT_MAX) nscp.ComplianceSpinning=nscmat.GetComplianceSpinning();
+  ChData.SetNscParams(nscp);
+
+  JChronoData::StSmcParams smcp=ChData.GetSmcParams();
+  if(smcp.Kn==FLT_MAX)       smcp.Kn=smcmat.GetKn();
+  if(smcp.Gn==FLT_MAX)       smcp.Gn=smcmat.GetGn();
+  if(smcp.Adhesion==FLT_MAX) smcp.Adhesion=smcmat.GetAdhesion();
+  ChData.SetSmcParams(smcp);
 }
 
 //==============================================================================
@@ -218,22 +273,42 @@ bool DSPHChronoLib::SetMovingData(word mkbound,bool simple,const tdouble3 &msimp
 //==============================================================================
 std::shared_ptr<ChContactMaterial> DSPHChronoLib::ConfigSurfaceBody(const JChBody &body){
   //Need to define material properties
-  if(UseSMC){ //SMooth Contacts
+  const JChronoData::StMatCoef smat=ChData.GetMatCoef();
+  if(UseSmc){ //SMooth Contacts
     auto material=std::make_shared<ChContactMaterialSMC>();
-    material->SetYoungModulus(body.GetYoung());
-    material->SetPoissonRatio(body.GetPoisson());
-    material->SetSlidingFriction(body.GetKfric());
-    material->SetStaticFriction(body.GetSfric());
-    material->SetRestitution(body.GetRestitu());
+    const JChronoData::StSmcParams smcp=ChData.GetSmcParams();
+    const float young=(body.GetYoung()!=FLT_MAX? body.GetYoung(): smat.Young);
+    const float poisson=(body.GetPoisson()!=FLT_MAX? body.GetPoisson(): smat.Poisson);
+    const float kfric=(body.GetKfric()!=FLT_MAX? body.GetKfric(): smat.Kfric);
+    const float sfric=(body.GetSfric()!=FLT_MAX? body.GetSfric(): smat.Sfric);
+    const float rest=(body.GetRestitu()!=FLT_MAX? body.GetRestitu(): smat.Restitution);
+    if(young!=FLT_MAX)material->SetYoungModulus(young);
+    if(poisson!=FLT_MAX)material->SetPoissonRatio(poisson);
+    if(kfric!=FLT_MAX)material->SetSlidingFriction(kfric);
+    if(sfric!=FLT_MAX)material->SetStaticFriction(sfric);
+    if(rest!=FLT_MAX)material->SetRestitution(rest);
     material->SetImposeFric(body.GetImposeFric());
-    material->SetAdhesion(0);
+    if(smcp.Kn!=FLT_MAX)material->SetKn(smcp.Kn);
+    if(smcp.Gn!=FLT_MAX)material->SetGn(smcp.Gn);
+    if(smcp.Adhesion!=FLT_MAX)material->SetAdhesion(smcp.Adhesion);
     return material;
   }
   else {//Non Smooth Contacts
     auto material=std::make_shared<ChContactMaterialNSC>();
-    material->SetSlidingFriction(body.GetKfric());
-    material->SetStaticFriction(body.GetSfric());
-    material->SetRestitution(body.GetRestitu());
+    const JChronoData::StNscParams nscp=ChData.GetNscParams();
+    const float kfric=(body.GetKfric()!=FLT_MAX? body.GetKfric(): smat.Kfric);
+    const float sfric=(body.GetSfric()!=FLT_MAX? body.GetSfric(): smat.Sfric);
+    const float rest=(body.GetRestitu()!=FLT_MAX? body.GetRestitu(): smat.Restitution);
+    if(kfric!=FLT_MAX)material->SetSlidingFriction(kfric);
+    if(sfric!=FLT_MAX)material->SetStaticFriction(sfric);
+    if(rest!=FLT_MAX)material->SetRestitution(rest);
+    if(nscp.RollingFriction!=FLT_MAX)material->SetRollingFriction(nscp.RollingFriction);
+    if(nscp.SpinningFriction!=FLT_MAX)material->SetSpinningFriction(nscp.SpinningFriction);
+    if(nscp.DampingF!=FLT_MAX)material->SetDampingF(nscp.DampingF);
+    if(nscp.Compliance!=FLT_MAX)material->SetCompliance(nscp.Compliance);
+    if(nscp.ComplianceT!=FLT_MAX)material->SetComplianceT(nscp.ComplianceT);
+    if(nscp.ComplianceRolling!=FLT_MAX)material->SetComplianceRolling(nscp.ComplianceRolling);
+    if(nscp.ComplianceSpinning!=FLT_MAX)material->SetComplianceSpinning(nscp.ComplianceSpinning);
     material->SetImposeFric(body.GetImposeFric());
     return material;
   }
@@ -243,18 +318,18 @@ std::shared_ptr<ChContactMaterial> DSPHChronoLib::ConfigSurfaceBody(const JChBod
 //==============================================================================
 /// Configure the contact method using ChContactMaterialMesh of ChContactMaterialNodeCloud
 //==============================================================================
-void DSPHChronoLib::ConfigContactMethod(JChBodyFEA::TpCollisionFEA tp,std::shared_ptr<ChContactMaterial> mat
-    ,std::shared_ptr<ChMesh> mesh,double radius){
+void DSPHChronoLib::ConfigContactMethod(JChBodyFea::TpCollisionFea tp,std::shared_ptr<ChContactMaterial> mat
+    ,std::shared_ptr<ChMesh> mesh,const std::vector<std::shared_ptr<ChNodeFEAxyzrot>>& nodes,double radius){
   //-The material and mesh of the beam.
   switch(tp){    
-    case JChBodyFEA::JChBodyFEA::TpCollisionFEA::Mesh_RigidBody:{ //-For collisions mesh-rigid bodies
+    case JChBodyFea::JChBodyFea::TpCollisionFea::Mesh_RigidBody:{ //-For collisions mesh-rigid bodies
       const double overlap=(!radius?CollisionCoef:radius);
       auto contactsurf=std::make_shared<ChContactSurfaceNodeCloud>(mat); 
       mesh->AddContactSurface(contactsurf);
-      contactsurf->AddAllNodes(*mesh,overlap);
-      //TODO: Add collision overlapping 1-dp for end nodes and raduis for the others
+      for(unsigned n=0;n<unsigned(nodes.size());n++)contactsurf->AddNode(nodes[n],overlap);
+      if(nodes.empty())fun::Run_ExceptioonFun("Cannot activate FEA node-cloud collisions without FEA nodes.");
     }break;
-    case JChBodyFEA::TpCollisionFEA::Mesh_Mesh:{  //-For collisions mesh-mesh
+    case JChBodyFea::TpCollisionFea::Mesh_Mesh:{  //-For collisions mesh-mesh
       auto contactsurf=std::make_shared<ChContactSurfaceMesh>(mat);
       mesh->AddContactSurface(contactsurf);
       contactsurf->AddFacesFromBoundary(*mesh,CollisionCoef);
@@ -268,10 +343,10 @@ void DSPHChronoLib::ConfigContactMethod(JChBodyFEA::TpCollisionFEA tp,std::share
 //==============================================================================
 /// Creates a body FEA and add it to the system
 //==============================================================================
-void DSPHChronoLib::ConfigureBodyFEA(const JChBody* body,const double dp) {
-	JChBodyFEA *bodyFEA=(JChBodyFEA*)body;
-  const std::string tx=fun::PrintStr("%s element is not allowed yet.",bodyFEA->TypeFEAToStr().c_str());
-  FeaBeamsObj->AddFeaBeam(bodyFEA,Simulate2D,dp);
+void DSPHChronoLib::ConfigureBodyFea(const JChBody* body,const double dp) {
+	JChBodyFea *bodyFea=(JChBodyFea*)body;
+  const std::string tx=fun::PrintStr("%s element is not allowed yet.",bodyFea->TypeFeaToStr().c_str());
+  FeaBeamsObj->AddFeaBeam(bodyFea,Simulate2D,dp);
 }
 #endif
 //<vs_chronofea_end>
@@ -313,27 +388,28 @@ void DSPHChronoLib::ApplyImposedVel(const JChBodyFloating &body,ChBody *chbody){
 //==============================================================================
 /// Configures the the force actuators for link-lock formulation.
 //==============================================================================
-void DSPHChronoLib::ConfigForceActuator(const JChLinkLock *link,ChLinkForce *lforce,ChLinkForce *rforce){
-  if(!lforce)lforce=new ChLinkForce;
-  if(!rforce)rforce=new ChLinkForce;
+void DSPHChronoLib::ConfigForceActuator(const JChLinkLock *link,ChLinkLock* chlink){
+  if(!link || !chlink)return;
 
-  //-Linear forces
-  if (link->GetUseLinConst()){
-    lforce->SetActive(true);
-    lforce->SetSpringCoefficient(link->GetLinStiffness()); // Linear stiffness, to set, in [N/m]
-    lforce->SetDampingCoefficient(link->GetLinDamping());  // Linear damping, to set, in [-]
-  }else {
-    lforce->SetActive(false);
-    lforce=NULL;
-   }
+  //-Linear forces.
+  if(link->GetUseLinConst()){
+    const double k=link->GetLinStiffness();
+    const double c=link->GetLinDamping();
+    ChLinkForce lforce;
+    lforce.SetActive(true);
+    lforce.SetSpringCoefficient(k);
+    lforce.SetDampingCoefficient(c);
+    chlink->SetForce_D(fdsch::MakeUniqueCopy<ChLinkForce>(lforce));
+  }
 
-  //-Torsional forces
-  if (link->GetUseRotConst()){
-    rforce->SetActive(true);
-    rforce->SetSpringCoefficient(link->GetStiffness()); // Torsional stiffness, to set, in [N*m/rad]
-    rforce->SetDampingCoefficient(link->GetDamping());  // Torsional damping, to set, in [N*m*s/rad]
-  }else{
-    rforce->SetActive(false);
-    rforce=NULL;
-   }
+  //-Torsional forces.
+  if(link->GetUseRotConst()){
+    const double k=link->GetStiffness();
+    const double c=link->GetDamping();
+    ChLinkForce rforce;
+    rforce.SetActive(true);
+    rforce.SetSpringCoefficient(k);
+    rforce.SetDampingCoefficient(c);
+    chlink->SetForce_R(fdsch::MakeUniqueCopy<ChLinkForce>(rforce));
+  }
 }

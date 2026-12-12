@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -21,9 +21,8 @@
 #include "FunDSPHChrono.h"
 #include <algorithm>    // std::sort
 #include <climits>
-#include <cfloat>
 
-using namespace std;
+using std::string;
 
 //##############################################################################
 //# JChValues
@@ -294,7 +293,7 @@ JChBody::~JChBody(){
 void JChBody::CopyFrom(const JChBody &src){
   ResetRefs();
   Values=src.Values;
-  UseFEA=src.UseFEA;
+  UseFea=src.UseFea;
   Mass=src.Mass;
   Center=src.Center;
   Inertia=src.Inertia;
@@ -321,7 +320,7 @@ void JChBody::CopyFrom(const JChBody &src){
 void JChBody::Reset(){
   ResetRefs();
   Values.Reset();
-  UseFEA=false; //<vs_chronofea>
+  UseFea=false; //<vs_chronofea>
   Mass=DBL_MAX;
   Center=TDouble3(DBL_MAX);
   Inertia=TMatrix3d(DBL_MAX);
@@ -560,25 +559,24 @@ void JChNodeFea::VisuConfig()const{
   printf("      Ref..........: %u\n",Ref);
   printf("      Pos..........: %s\n",fun::Double3gStr(Pos).c_str());
   printf("      Mass.........: %g\n",Mass);
-  printf("      Mass.........: %g\n",Mass);
   printf("      Fixed........: %s\n",Fixed?"TRUE":"FALSE");
-  printf("      AngularVelIni: %s\n",fun::Float3gStr(LinearVelini).c_str());
+  printf("      LinearVelIni.: %s\n",fun::Float3gStr(LinearVelini).c_str());
   printf("      AngularVelIni: %s\n",fun::Float3gStr(AngularVelini).c_str());
 }
 
 //##############################################################################
-//# JChBodyFEA
+//# JChBodyFea
 //##############################################################################
 //==============================================================================
 /// Constructor.
 //==============================================================================
-JChBodyFEA::JChBodyFEA(unsigned idb,std::string idname,TpBodyFEA typefea,word mkbound)
-  :JChBodyFloating(idb,idname,mkbound),TypeFEA(typefea)
+JChBodyFea::JChBodyFea(unsigned idb,std::string idname,TpBodyFea typefea,word mkbound)
+  :JChBodyFloating(idb,idname,mkbound),TypeFea(typefea)
 {
 #ifdef DISABLE_CHRONO_FEA
   Run_Exceptioon(fun::PrintStr("The use of FEA is not available."));
 #endif // DISABLE_CHRONO_FEA
-  ClassName="JChBodyFEA";
+  ClassName="JChBodyFea";
   Reset();
   PointA=JChNodeFea();
   PointB=JChNodeFea();
@@ -587,10 +585,10 @@ JChBodyFEA::JChBodyFEA(unsigned idb,std::string idname,TpBodyFEA typefea,word mk
 //==============================================================================
 /// Constructor for copies.
 //==============================================================================
-JChBodyFEA::JChBodyFEA(const JChBodyFEA &src)
-  :JChBodyFloating(src.Idb,src.IdName,src.MkBound),TypeFEA(src.GetTypeFEA())
+JChBodyFea::JChBodyFea(const JChBodyFea &src)
+  :JChBodyFloating(src.Idb,src.IdName,src.MkBound),TypeFea(src.GetTypeFea())
 {
-  ClassName="JChBodyFEA";
+  ClassName="JChBodyFea";
   Reset();
   PointA=JChNodeFea();
   PointB=JChNodeFea();
@@ -600,12 +598,12 @@ JChBodyFEA::JChBodyFEA(const JChBodyFEA &src)
 //==============================================================================
 /// Copy all data from another object.
 //==============================================================================
-void JChBodyFEA::CopyFrom(const JChBodyFEA &src){
+void JChBodyFea::CopyFrom(const JChBodyFea &src){
   PointA=src.PointA;
   PointB=src.PointB;
   SegCount=src.SegCount;
   NodeCount=src.NodeCount;
-  TypeFEA=src.TypeFEA;
+  TypeFea=src.TypeFea;
   UseLinLoads=src.UseLinLoads;
   Curvature=src.Curvature;
   Radius=src.Radius;
@@ -620,19 +618,21 @@ void JChBodyFEA::CopyFrom(const JChBodyFEA &src){
   //-Copies arrays
   {
     AllocateMemory();
-    memcpy(Pos  ,src.Pos  ,sizeof(tdouble3)*NodeCount);
-    memcpy(Force,src.Force,sizeof(tdouble3)*NodeCount);
-    memcpy(Ace  ,src.Ace  ,sizeof(tdouble3)*NodeCount);
-    memcpy(Vel  ,src.Vel  ,sizeof(tdouble3)*NodeCount);
-    memcpy(Load ,src.Load ,sizeof(tdouble3)*SegCount );
-  }
+    memcpy(Pos   ,src.Pos   ,sizeof(tdouble3)*NodeCount);
+    memcpy(Force ,src.Force ,sizeof(tdouble3)*NodeCount);
+    memcpy(Torque,src.Torque,sizeof(tdouble3)*NodeCount);
+    memcpy(Ace   ,src.Ace   ,sizeof(tdouble3)*NodeCount);
+    memcpy(Vel   ,src.Vel   ,sizeof(tdouble3)*NodeCount);
+    memcpy(Load  ,src.Load  ,sizeof(tdouble3)*SegCount );
+    memcpy(Rot   ,src.Rot   ,sizeof(tdouble4)*NodeCount);
+  } 
   JChBody::CopyFrom(src);
 }
 
 //==============================================================================
 /// Destructor.
 //==============================================================================
-JChBodyFEA::~JChBodyFEA()
+JChBodyFea::~JChBodyFea()
 {
   Reset();
 }
@@ -640,15 +640,15 @@ JChBodyFEA::~JChBodyFEA()
 //==============================================================================
 /// Initialisation of variables.
 //==============================================================================
-void JChBodyFEA::Reset() {
+void JChBodyFea::Reset() {
   Radius=0; SegCount=0; NodeCount=0;
-  UseFEA=true;
-  Pos=NULL; Force=NULL; Vel=NULL;	Ace=NULL; Load=NULL;
-  Collision.collisionMode=TpCollisionFEA::Mesh_Mesh;
+  UseFea=true;
+  Pos=NULL; Force=NULL; Torque=NULL; Vel=NULL;	Ace=NULL; Load=NULL; Rot=NULL;
+  Collision.collisionMode=TpCollisionFea::Mesh_Mesh;
   Collision.overlap=0;
   UseGravity=false;
-  Order=JChBodyFEA::TpOrder::Linear; //-Linear by default
-  Build=JChBodyFEA::TpBuild::Auto;   //-Auto by default
+  Order=JChBodyFea::TpOrder::Linear; //-Linear by default
+  Build=JChBodyFea::TpBuild::Auto;   //-Auto by default
   Shape=TpShape::Circular;           //-Circular by default
   UseLinLoads=false;
   Fixed=false;
@@ -657,22 +657,26 @@ void JChBodyFEA::Reset() {
 //==============================================================================
 /// Reserves memory for vectors
 //==============================================================================
-void JChBodyFEA::AllocateMemory(){
-  Pos=NULL; Force=NULL; Vel=NULL; Ace=NULL; Load=NULL;
+void JChBodyFea::AllocateMemory(){
+  Pos=NULL; Force=NULL; Torque=NULL; Vel=NULL;	Ace=NULL; Load=NULL; Rot=NULL;
   if(NodeCount && SegCount){
     try{
-      Pos  =new tdouble3[NodeCount];
-      Force=new tdouble3[NodeCount];
-      Vel  =new tdouble3[NodeCount];
-      Ace  =new tdouble3[NodeCount];
-      Load =new tdouble3[SegCount ];
+      Pos   =new tdouble3[NodeCount];
+      Force =new tdouble3[NodeCount];
+      Torque=new tdouble3[NodeCount];
+      Vel   =new tdouble3[NodeCount];
+      Ace   =new tdouble3[NodeCount];
+      Load  =new tdouble3[SegCount ];
+      Rot   =new tdouble4[NodeCount];
     }
     catch(const std::bad_alloc){ Run_Exceptioon(fun::PrintStr("Could not allocate the requested memory.")); }
-    memset(Pos  ,0,sizeof(tdouble3)*NodeCount);
-    memset(Force,0,sizeof(tdouble3)*NodeCount);
-    memset(Vel  ,0,sizeof(tdouble3)*NodeCount);
-    memset(Ace  ,0,sizeof(tdouble3)*NodeCount);
-    memset(Load ,0,sizeof(tdouble3)*SegCount );
+    memset(Pos   ,0,sizeof(tdouble3)*NodeCount);
+    memset(Force ,0,sizeof(tdouble3)*NodeCount);
+    memset(Torque,0,sizeof(tdouble3)*NodeCount);
+    memset(Vel   ,0,sizeof(tdouble3)*NodeCount);
+    memset(Ace   ,0,sizeof(tdouble3)*NodeCount);
+    memset(Load  ,0,sizeof(tdouble3)*SegCount );
+    ResetRot();
   }else Run_Exceptioon(fun::PrintStr("NodeCount and SegCount were not initialised."));
 
 }
@@ -680,7 +684,7 @@ void JChBodyFEA::AllocateMemory(){
 //==============================================================================
 ///Set the orderfrom a unsigned argument
 //==============================================================================
-void JChBodyFEA::SetOrder(const unsigned o){
+void JChBodyFea::SetOrder(const unsigned o){
   switch(o){
     case TpOrder::Linear:     Order=TpOrder::Linear;   break;
     case TpOrder::Quadratic:  Order=TpOrder::Quadratic;break;
@@ -692,7 +696,7 @@ void JChBodyFEA::SetOrder(const unsigned o){
 //==============================================================================
 ///Set the building mode from a unsigned argument
 //==============================================================================
-void JChBodyFEA::SetBuild(const unsigned b){
+void JChBodyFea::SetBuild(const unsigned b){
   switch(b){
     case TpBuild::Auto:     Build=TpBuild::Auto;    break;
     case TpBuild::Manual:   Build=TpBuild::Manual;  break;
@@ -703,7 +707,7 @@ void JChBodyFEA::SetBuild(const unsigned b){
 //==============================================================================
 ///Set the shape from a unsigned argument
 //==============================================================================
-void JChBodyFEA::SetShape(const unsigned s){
+void JChBodyFea::SetShape(const unsigned s){
   switch(s){
     case TpShape::Circular:    Shape=TpShape::Circular;    break;
     case TpShape::Rectangular: Shape=TpShape::Rectangular; break;
@@ -714,10 +718,10 @@ void JChBodyFEA::SetShape(const unsigned s){
 //==============================================================================
 ///Set the collision mode from a unsigned argument
 //==============================================================================
-void JChBodyFEA::SetCollisionMode(const unsigned c){
+void JChBodyFea::SetCollisionMode(const unsigned c){
   switch(c){
-    case TpCollisionFEA::Mesh_RigidBody:  Collision.collisionMode=TpCollisionFEA::Mesh_RigidBody;break;
-    case TpCollisionFEA::Mesh_Mesh:       Collision.collisionMode=TpCollisionFEA::Mesh_Mesh;		 break;
+    case TpCollisionFea::Mesh_RigidBody:  Collision.collisionMode=TpCollisionFea::Mesh_RigidBody;break;
+    case TpCollisionFea::Mesh_Mesh:       Collision.collisionMode=TpCollisionFea::Mesh_Mesh;		 break;
     default: fun::Run_ExceptioonFun(fun::PrintStr("The collision mode %d is not allowed.",c));
   }
 }
@@ -725,7 +729,7 @@ void JChBodyFEA::SetCollisionMode(const unsigned c){
 //==============================================================================
 ///Returns the required position
 //==============================================================================
-tdouble3 JChBodyFEA::GetPos(const unsigned n){
+tdouble3 JChBodyFea::GetPos(const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   return(Pos[n]);
 }
@@ -733,15 +737,24 @@ tdouble3 JChBodyFEA::GetPos(const unsigned n){
 //==============================================================================
 ///Returns the required force
 //==============================================================================
-tdouble3 JChBodyFEA::GetForce(const unsigned n){
+tdouble3 JChBodyFea::GetForce(const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   return(Force[n]);
 }
 
 //==============================================================================
+///Returns the required torque
+//==============================================================================
+tdouble3 JChBodyFea::GetTorque(const unsigned n){
+  if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
+  return(Torque[n]);
+}
+
+
+//==============================================================================
 ///Returns the required velocity
 //==============================================================================
-tdouble3 JChBodyFEA::GetVel(const unsigned n){
+tdouble3 JChBodyFea::GetVel(const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   return(Vel[n]);
 }
@@ -749,7 +762,7 @@ tdouble3 JChBodyFEA::GetVel(const unsigned n){
 //==============================================================================
 ///Returns the required acceleration
 //==============================================================================
-tdouble3 JChBodyFEA::GetAce(const unsigned n){
+tdouble3 JChBodyFea::GetAce(const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   return(Ace[n]);
 }
@@ -757,15 +770,23 @@ tdouble3 JChBodyFEA::GetAce(const unsigned n){
 //==============================================================================
 ///Returns the required load
 //==============================================================================
-tdouble3 JChBodyFEA::GetLoad(const unsigned n){
+tdouble3 JChBodyFea::GetLoad(const unsigned n){
   if(n<0||n>=SegCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",SegCount-1,n));
   return(Load[n]);
 }
 
 //==============================================================================
+///Returns the node rotation quaternion.
+//==============================================================================
+tdouble4 JChBodyFea::GetRot(const unsigned n){
+  if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
+  return(Rot[n]);
+}
+
+//==============================================================================
 ///Updates the position for the index of node sent
 //==============================================================================
-void JChBodyFEA::UpdatePos(const tdouble3 p,const unsigned n){
+void JChBodyFea::UpdatePos(const tdouble3 p,const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   Pos[n]=p;
 }
@@ -773,7 +794,7 @@ void JChBodyFEA::UpdatePos(const tdouble3 p,const unsigned n){
 //==============================================================================
 ///Updates the node positions
 //==============================================================================
-void JChBodyFEA::UpdatePos(const tdouble3 *p){
+void JChBodyFea::UpdatePos(const tdouble3 *p){
   if(!p)fun::Run_ExceptioonFun(fun::PrintStr("Pos array is not allocated."));
   memcpy(Pos,p,sizeof(tdouble3)*NodeCount);
 }
@@ -781,7 +802,7 @@ void JChBodyFEA::UpdatePos(const tdouble3 *p){
 //==============================================================================
 ///Updates the node force
 //==============================================================================
-void JChBodyFEA::UpdateForce(const tdouble3 f,const unsigned n){
+void JChBodyFea::UpdateForce(const tdouble3 f,const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   Force[n]=f;
 }
@@ -789,15 +810,31 @@ void JChBodyFEA::UpdateForce(const tdouble3 f,const unsigned n){
 //==============================================================================
 ///Updates the force
 //==============================================================================
-void JChBodyFEA::UpdateForce(const tdouble3 *f){
+void JChBodyFea::UpdateForce(const tdouble3 *f){
   if(!f)fun::Run_ExceptioonFun(fun::PrintStr("Force array is not allocated."));
   memcpy(Force,f,sizeof(tdouble3)*NodeCount);
 }
 
 //==============================================================================
+///Updates the node torque
+//==============================================================================
+void JChBodyFea::UpdateTorque(const tdouble3 f,const unsigned n){
+  if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
+  Torque[n]=f;
+}
+
+//==============================================================================
+///Updates the torque
+//==============================================================================
+void JChBodyFea::UpdateTorque(const tdouble3 *t){
+  if(!t)fun::Run_ExceptioonFun(fun::PrintStr("Torque array is not allocated."));
+  memcpy(Torque,t,sizeof(tdouble3)*NodeCount);
+}
+
+//==============================================================================
 ///Updates the node velocity
 //==============================================================================
-void JChBodyFEA::UpdateVel(const tdouble3 v,const unsigned n){
+void JChBodyFea::UpdateVel(const tdouble3 v,const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   Vel[n]=v;
 }
@@ -805,7 +842,7 @@ void JChBodyFEA::UpdateVel(const tdouble3 v,const unsigned n){
 //==============================================================================
 ///Updates the velocity
 //==============================================================================
-void JChBodyFEA::UpdateVel(const tdouble3 *v){
+void JChBodyFea::UpdateVel(const tdouble3 *v){
   if(!v)fun::Run_ExceptioonFun(fun::PrintStr("Vel array is not allocated."));
   memcpy(Vel,v,sizeof(tdouble3)*NodeCount);
 }
@@ -813,7 +850,7 @@ void JChBodyFEA::UpdateVel(const tdouble3 *v){
 //==============================================================================
 ///Updates the node acceleration
 //==============================================================================
-void JChBodyFEA::UpdateAce(const tdouble3 a,const unsigned n){
+void JChBodyFea::UpdateAce(const tdouble3 a,const unsigned n){
   if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
   Ace[n]=a;
 }
@@ -821,7 +858,7 @@ void JChBodyFEA::UpdateAce(const tdouble3 a,const unsigned n){
 //==============================================================================
 ///Updates the acceleration
 //==============================================================================
-void JChBodyFEA::UpdateAce(const tdouble3 *a){
+void JChBodyFea::UpdateAce(const tdouble3 *a){
   if(!a)fun::Run_ExceptioonFun(fun::PrintStr("Ace array is not allocated."));
   memcpy(Ace,a,sizeof(tdouble3)*NodeCount);
 }
@@ -829,7 +866,7 @@ void JChBodyFEA::UpdateAce(const tdouble3 *a){
 //==============================================================================
 ///Updates the beam linear load
 //==============================================================================
-void JChBodyFEA::UpdateLoad(const tdouble3 l,const unsigned n){
+void JChBodyFea::UpdateLoad(const tdouble3 l,const unsigned n){
   if(n<0||n>=SegCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",SegCount,n));
   Load[n]=l;
 }
@@ -837,28 +874,31 @@ void JChBodyFEA::UpdateLoad(const tdouble3 l,const unsigned n){
 //==============================================================================
 ///Updates the beam linear load
 //==============================================================================
-void JChBodyFEA::UpdateLoad(const tdouble3 *l){
+void JChBodyFea::UpdateLoad(const tdouble3 *l){
   if(!l)fun::Run_ExceptioonFun(fun::PrintStr("Load array is not allocated."));
   memcpy(Load,l,sizeof(tdouble3)*SegCount);
 }
 
-////============================================================================== 
-/////Calculates the displacement from a new position for the index of node sent
-/////and updates the new node position
-////==============================================================================
-//void JChBodyFEA::CalculateDisplacement(const tdouble3 p,const unsigned n){
-//  if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d",NodeCount-1,n));
-//  if(std::isnan(p.x)||std::isnan(p.y)||std::isnan(p.z))fun::Run_ExceptioonFun(fun::PrintStr("The flexible object (mkbound=%u) is outside of the domain. [Postion of node %d is a Not-A-Number value]",MkBound,n));
-//  tdouble3 disp=Pos[n]-p;
-//  Disp[n]=disp;		//-Store the new displacement
-//  Pos[n]=p;       //-Update the new position
-//}
+//==============================================================================
+///Updates the node rotation quaternion.
+//==============================================================================
+void JChBodyFea::UpdateRot(const tdouble4 r,const unsigned n){
+  if(n<0||n>=NodeCount)fun::Run_ExceptioonFun(fun::PrintStr("Index node is out of range. Expected: [0,%d]. Sent: %d.",NodeCount-1,n));
+  Rot[n]=r;
+}
 
+//==============================================================================
+///Updates the node rotation quaternions.
+//==============================================================================
+void JChBodyFea::UpdateRot(const tdouble4 *r){
+  if(!r)fun::Run_ExceptioonFun(fun::PrintStr("Rot array is not allocated."));
+  memcpy(Rot,r,sizeof(tdouble4)*NodeCount);
+}
 
 //==============================================================================
 /// Relocates the nodes according the edges
 //==============================================================================
-void JChBodyFEA::RelocateNodes(){
+void JChBodyFea::RelocateNodes(){
   const tdouble3 pos0=GetFirstPos();
   const tdouble3 pos1=GetLastPos();
   for(unsigned n=1;n<NodeCount;n++) {
@@ -872,13 +912,13 @@ void JChBodyFEA::RelocateNodes(){
 /// Calculates the number of nodes in function of the segment number 
 /// and the order value.
 //==============================================================================
-void JChBodyFEA::CalculateNodes(const double dp){
-  if(Build==JChBodyFEA::Auto){ //-Auto
+void JChBodyFea::CalculateNodes(const double dp){
+  if(Build==JChBodyFea::Auto){ //-Auto
     if(SegCount<=0)  Run_Exceptioon("Number of Segments cannot be 0. Set a value before call this function.");
     if(Order<=0||Order>3)Run_Exceptioon("Order value must be 1=linear, 2=quadratic or 3=cubic. Set a value before  call this function.");
     NodeCount=(unsigned)SegCount+Order;
     if(NodeCount<=SegCount)Run_Exceptioon("Node calculation error.");
-  }else if(Build==JChBodyFEA::Manual){//-Manual
+  }else if(Build==JChBodyFea::Manual){//-Manual
       const tdouble3 dist=fun::Double3ToAbs(PointB.GetPos()-PointA.GetPos()); //-Distance between points. | Distancia entre puntos.
       tdouble3 dir=fdsch::VecUnitary(dist);
       double length=0.0;
@@ -899,10 +939,10 @@ void JChBodyFEA::CalculateNodes(const double dp){
 //==============================================================================
 ///Converts the enum type to string to show the Finite Element
 //==============================================================================
-std::string JChBodyFEA::TypeFEAToStr()const{
+std::string JChBodyFea::TypeFeaToStr()const{
   std::string tx="???";
-  switch(TypeFEA) {
-    case TpBodyFEA::BeamEuler: tx="BeamEuler";  break;
+  switch(TypeFea) {
+    case TpBodyFea::BeamEuler: tx="BeamEuler";  break;
   }
   return (tx);
 }
@@ -910,7 +950,7 @@ std::string JChBodyFEA::TypeFEAToStr()const{
 //==============================================================================
 ///Converts the shape of the beam to string
 //==============================================================================
-std::string JChBodyFEA::ShapeToStr()const{
+std::string JChBodyFea::ShapeToStr()const{
   std::string tx="???";
   switch(Shape) {
     case TpShape::Circular:     tx="Circular";    break;
@@ -922,7 +962,7 @@ std::string JChBodyFEA::ShapeToStr()const{
 //==============================================================================
 ///Converts the order of the beam to string
 //==============================================================================
-std::string JChBodyFEA::OrderToStr()const{
+std::string JChBodyFea::OrderToStr()const{
   std::string tx="???";
   switch(Order) {
     case TpOrder::Linear:    tx="Linear";			break;
@@ -935,7 +975,7 @@ std::string JChBodyFEA::OrderToStr()const{
 //==============================================================================
 ///Converts the moode of beam creation to string
 //==============================================================================
-std::string JChBodyFEA::BuildToStr()const{
+std::string JChBodyFea::BuildToStr()const{
   std::string tx="???";
   switch(Build) {
     case TpBuild::Auto:     tx="Auto";			break;
@@ -951,7 +991,7 @@ std::string JChBodyFEA::BuildToStr()const{
 /// Constructor.
 //==============================================================================
 JChBeamEuler::JChBeamEuler(unsigned idb,std::string idname,word mkbound)
-  :JChBodyFEA(idb,idname,BeamEuler,mkbound)
+  :JChBodyFea(idb,idname,BeamEuler,mkbound)
 {
   ClassName="JChBeamEuler";
   Reset();
@@ -971,7 +1011,7 @@ void JChBeamEuler::Reset() {
 void JChBeamEuler::CopyFrom(const JChBeamEuler &src){
   Section=src.Section;
 
-  JChBodyFEA::CopyFrom(src);
+  JChBodyFea::CopyFrom(src);
 }
 
 //==============================================================================
@@ -999,9 +1039,9 @@ void JChBeamEuler::SetSection(const StSectionAdv &src){
     Section->Density=src.Density;
     Section->AxRigMul=src.AxRigMul;
   }
-  JChBodyFEA::YoungMod=Section->Young;
-  JChBodyFEA::Size=Section->Size;
-  JChBodyFEA::Radius=Section->Radius;
+  JChBodyFea::YoungMod=Section->Young;
+  JChBodyFea::Size=Section->Size;
+  JChBodyFea::Radius=Section->Radius;
 }
 
 //##############################################################################
@@ -1115,6 +1155,7 @@ std::string JChLink::TypeToStr(TpLink type){
     case JChLink::LK_CoulombDamping:  tx="CoulombDamping";  break;
     case JChLink::LK_Pulley:          tx="Pulley";          break;
     case JChLink::LK_PointFrame:      tx="PointFrame";      break;
+    case JChLink::LK_FeaHinge:        tx="FeaHinge";        break;
   }
   return(tx);
 }
@@ -1143,7 +1184,8 @@ const JChBody* JChLink::GetBodyRef(unsigned ipos)const{
 //==============================================================================
 /// Constructor.
 //==============================================================================
-JChLinkLock::JChLinkLock(std::string name,JChLink::TpLink type,unsigned idbody1,unsigned idbody2)
+JChLinkLock::JChLinkLock(std::string name,JChLink::TpLink type,unsigned idbody1
+  ,unsigned idbody2)
   :JChLink(name,type,idbody1,idbody2){
   ClassName="JChLinkLock";
   Reset();
@@ -1271,7 +1313,8 @@ JChLinkPointLine::JChLinkPointLine(const JChLinkPointLine &src)
 //==============================================================================
 /// Constructor.
 //==============================================================================
-JChLinkLinearSpring::JChLinkLinearSpring(std::string name,unsigned idbody1,unsigned idbody2)
+JChLinkLinearSpring::JChLinkLinearSpring(std::string name,unsigned idbody1
+  ,unsigned idbody2)
   :JChLink(name,LK_LinearSpring,idbody1,idbody2){
   ClassName="JChLinkLinearSpring";
   Reset();
@@ -1293,7 +1336,8 @@ JChLinkLinearSpring::JChLinkLinearSpring(const JChLinkLinearSpring &src)
 //==============================================================================
 /// Constructor.
 //==============================================================================
-JChLinkCoulombDamping::JChLinkCoulombDamping(std::string name,unsigned idbody1,unsigned idbody2)
+JChLinkCoulombDamping::JChLinkCoulombDamping(std::string name,unsigned idbody1
+  ,unsigned idbody2)
   :JChLink(name,LK_CoulombDamping,idbody1,idbody2){
   ClassName="JChLinkCoulombDamping";
   Reset();
@@ -1347,8 +1391,8 @@ void JChLinkPulley::CopyFrom(const JChLinkPulley &src){
 //==============================================================================
 /// Constructor.
 //==============================================================================
-JChLinkPointFrame::JChLinkPointFrame(std::string name,unsigned idbody1,unsigned idbody2)
-  :JChLink(name,LK_PointFrame,idbody1,idbody2){
+JChLinkPointFrame::JChLinkPointFrame(std::string name,unsigned idbody1,unsigned noderef)
+  :JChLink(name,LK_PointFrame,idbody1,UINT_MAX){
   ClassName="JChLinkPointFrame";
   Reset();
 }
@@ -1357,7 +1401,7 @@ JChLinkPointFrame::JChLinkPointFrame(std::string name,unsigned idbody1,unsigned 
 /// Constructor for copies.
 //==============================================================================
 JChLinkPointFrame::JChLinkPointFrame(const JChLinkPointFrame &src)
-  :JChLink(src.Name,src.Type,src.IdBody1,src.IdBody2){
+  :JChLink(src.Name,src.Type,src.IdBody1,UINT_MAX){
   ClassName="JChLinkPointFrame";
   Reset();
   CopyFrom(src);
@@ -1369,6 +1413,39 @@ void JChLinkPointFrame::CopyFrom(const JChLinkPointFrame &src){
   ResetRefs();
   NodeRef=src.NodeRef;
   JChLink::CopyFrom(src);
+}
+
+//##############################################################################
+//# JChLinkFeaHinge
+//##############################################################################
+//==============================================================================
+/// Constructor.
+//==============================================================================
+JChLinkFeaHinge::JChLinkFeaHinge(std::string name,unsigned idbody1,unsigned noderef)
+  :JChLinkLock(name,LK_FeaHinge,idbody1,UINT_MAX){
+  ClassName="JChLinkFeaHinge";
+  Reset();
+  NodeRef=noderef;
+}
+
+//==============================================================================
+/// Constructor for copies.
+//==============================================================================
+JChLinkFeaHinge::JChLinkFeaHinge(const JChLinkFeaHinge &src)
+  :JChLinkLock(src.Name,src.Type,src.IdBody1,UINT_MAX){
+  ClassName="JChLinkFeaHinge";
+  Reset();
+  NodeRef=src.NodeRef;
+  CopyFrom(src);
+}
+
+//==============================================================================
+/// Copy all data from another object.
+//==============================================================================
+void JChLinkFeaHinge::CopyFrom(const JChLinkFeaHinge &src){
+  ResetRefs();
+  NodeRef=src.NodeRef;
+  JChLinkLock::CopyFrom(src);
 }
 //<vs_chronofea_end>
 
@@ -1407,14 +1484,23 @@ JChronoData& JChronoData::operator=(const JChronoData &src){
     Reset();
     //-Copies general data.
     DataDir=src.DataDir;
-    UseNSCChrono=src.UseNSCChrono;
+    UseChronoNsc=src.UseChronoNsc;
     Dp=src.Dp;
     CollisionDp=src.CollisionDp;
     OmpThreads=src.OmpThreads;
     Solver=src.Solver;
+    SolverAuto=src.SolverAuto;
+    SolverMaxIterations=src.SolverMaxIterations;
+    SolverTolerance=src.SolverTolerance;
     TimeStepper=src.TimeStepper;
+    CollisionSystem=src.CollisionSystem;
+    MaxPenetrationRecoverySpeed=src.MaxPenetrationRecoverySpeed;
+    Substep=src.Substep;
+    MatCoef=src.MatCoef;
+    SmcParams=src.SmcParams;
+    NscParams=src.NscParams;
     ExecMode=src.ExecMode;
-    UseFEA=src.UseFEA;//<vs_chronofea>
+    UseFea=src.UseFea;//<vs_chronofea>
     ContactMethod=src.ContactMethod;
     UseVarLinkCoeff=src.UseVarLinkCoeff;
     UseVarScaleForce=src.UseVarScaleForce;
@@ -1426,14 +1512,14 @@ JChronoData& JChronoData::operator=(const JChronoData &src){
     for(unsigned c=0;c<src.GetBodyCount();c++){
       const JChBody *body=src.LisBody[c];
       if(body->Type==JChBody::BD_Floating){
-        if(!body->GetUseFEA()){
+        if(!body->GetUseFea()){
           JChBodyFloating *newbody=new JChBodyFloating(*(JChBodyFloating*)body);
           LisBody.push_back(newbody);
         }
         //<vs_chronofea_ini>
         else {//-For Finite Elements
-          JChBodyFEA *newbodyfea=(JChBodyFEA*)body;
-          if(newbodyfea->GetTypeFEA()==JChBodyFEA::BeamEuler) {       //-Beams Euler  
+          JChBodyFea *newbodyfea=(JChBodyFea*)body;
+          if(newbodyfea->GetTypeFea()==JChBodyFea::BeamEuler) {       //-Beams Euler  
             JChBeamEuler *newbody=new JChBeamEuler(*(JChBeamEuler*)body);
             LisBody.push_back(newbody);
           }
@@ -1486,6 +1572,10 @@ JChronoData& JChronoData::operator=(const JChronoData &src){
         JChLinkPointFrame *newlink=new JChLinkPointFrame(*(JChLinkPointFrame*)link);
         LisLink.push_back(newlink);
       }
+      else if(link->Type==JChLink::LK_FeaHinge){
+        JChLinkFeaHinge *newlink=new JChLinkFeaHinge(*(JChLinkFeaHinge*)link);
+        LisLink.push_back(newlink);
+      }
       //<vs_chronofea_end>
       else Run_Exceptioon("Class invalid for copying link.");
     }
@@ -1508,7 +1598,7 @@ JChronoData& JChronoData::operator=(const JChronoData &src){
 //==============================================================================
 void JChronoData::Reset(){
   DataDir="";
-  UseNSCChrono=false;
+  UseChronoNsc=false;
   Dp=0;
   CollisionDp=0.5;
   for(unsigned c=0;c<LisBody.size();c++)delete LisBody[c];
@@ -1519,11 +1609,20 @@ void JChronoData::Reset(){
   LisLink.clear();
   LisNode.clear();
   Solver=0;
+  SolverAuto=true;
+  SolverMaxIterations=0;
+  SolverTolerance=0;
   TimeStepper=0;
+  CollisionSystem=TpCollisionSystem::BULLET;
+  MaxPenetrationRecoverySpeed=-1;
+  Substep.Reset();
+  MatCoef.Reset();
+  SmcParams.Reset();
+  NscParams.Reset();
   OmpThreads=1;
   ExecMode="";
   ContactMethod=NSC;
-  UseFEA=false; //<vs_chronofea>
+  UseFea=false; //<vs_chronofea>
   UseVarLinkCoeff=false;
   UseVarScaleForce=false;
   UseCollision=false;
@@ -1592,7 +1691,8 @@ std::string JChronoData::CheckAddBodyError(unsigned idb,std::string idname,word 
 /// Returns error for adding a new node.
 //==============================================================================
 std::string JChronoData::CheckAddNodeError(const unsigned ref)const{
-  if(NodeIndexByRef(ref)!=UINT_MAX)return(fun::PrintStr("ref %u is already in use for other node.",ref));
+  if(NodeIndexByRef(ref)!=UINT_MAX)
+    return(fun::PrintStr("ref %u is already in use for other node.",ref));
   return("");
 }
 //<vs_chronofea_end>
@@ -1600,7 +1700,8 @@ std::string JChronoData::CheckAddNodeError(const unsigned ref)const{
 //==============================================================================
 /// Add new BodyFloating.
 //==============================================================================
-JChBodyFloating* JChronoData::AddBodyFloating(unsigned idb,std::string idname,word mkbound,std::string fileinfo){
+JChBodyFloating* JChronoData::AddBodyFloating(unsigned idb,std::string idname
+  ,word mkbound,std::string fileinfo){
   JChBodyFloating* body=NULL;
   const string errtx=CheckAddBodyError(idb,idname,mkbound);
   if(!errtx.empty())Run_ExceptioonFile(errtx,fileinfo);
@@ -1612,7 +1713,8 @@ JChBodyFloating* JChronoData::AddBodyFloating(unsigned idb,std::string idname,wo
 //==============================================================================
 /// Add new BodyMoving.
 //==============================================================================
-JChBodyMoving* JChronoData::AddBodyMoving(unsigned idb,std::string idname,word mkbound,double mass,std::string fileinfo){
+JChBodyMoving* JChronoData::AddBodyMoving(unsigned idb,std::string idname
+  ,word mkbound,double mass,std::string fileinfo){
   JChBodyMoving* body=NULL;
   const string errtx=CheckAddBodyError(idb,idname,mkbound);
   if(!errtx.empty())Run_ExceptioonFile(errtx,fileinfo);
@@ -1624,7 +1726,8 @@ JChBodyMoving* JChronoData::AddBodyMoving(unsigned idb,std::string idname,word m
 //==============================================================================
 /// Add new BodyFixed.
 //==============================================================================
-JChBodyFixed* JChronoData::AddBodyFixed(unsigned idb,std::string idname,word mkbound,std::string fileinfo){
+JChBodyFixed* JChronoData::AddBodyFixed(unsigned idb,std::string idname
+  ,word mkbound,std::string fileinfo){
   JChBodyFixed* body=NULL;
   const string errtx=CheckAddBodyError(idb,idname,mkbound);
   if(!errtx.empty())Run_ExceptioonFile(errtx,fileinfo);
@@ -1636,9 +1739,11 @@ JChBodyFixed* JChronoData::AddBodyFixed(unsigned idb,std::string idname,word mkb
 //==============================================================================
 /// Add new LinkFree.
 //==============================================================================
-JChLinkFree* JChronoData::AddLinkFree(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkFree* JChronoData::AddLinkFree(std::string name,unsigned idbody1
+  ,unsigned idbody2,std::string fileinfo){
   JChLinkFree* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkFree(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1646,9 +1751,11 @@ JChLinkFree* JChronoData::AddLinkFree(std::string name,unsigned idbody1,unsigned
 //==============================================================================
 /// Add new LinkHinge.
 //==============================================================================
-JChLinkHinge* JChronoData::AddLinkHinge(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkHinge* JChronoData::AddLinkHinge(std::string name,unsigned idbody1
+  ,unsigned idbody2,std::string fileinfo){
   JChLinkHinge* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkHinge(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1657,9 +1764,11 @@ JChLinkHinge* JChronoData::AddLinkHinge(std::string name,unsigned idbody1,unsign
 //==============================================================================
 /// Add new LinkPulley.
 //==============================================================================
-JChLinkPulley* JChronoData::AddLinkPulley(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkPulley* JChronoData::AddLinkPulley(std::string name,unsigned idbody1
+  ,unsigned idbody2,std::string fileinfo){
   JChLinkPulley* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkPulley(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1668,9 +1777,11 @@ JChLinkPulley* JChronoData::AddLinkPulley(std::string name,unsigned idbody1,unsi
 //==============================================================================
 /// Add new LinkSpheric.
 //==============================================================================
-JChLinkSpheric* JChronoData::AddLinkSpheric(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkSpheric* JChronoData::AddLinkSpheric(std::string name,unsigned idbody1
+  ,unsigned idbody2,std::string fileinfo){
   JChLinkSpheric* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkSpheric(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1681,7 +1792,8 @@ JChLinkSpheric* JChronoData::AddLinkSpheric(std::string name,unsigned idbody1,un
 //==============================================================================
 JChLinkPointLine* JChronoData::AddLinkPointLine(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
   JChLinkPointLine* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkPointLine(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1690,9 +1802,11 @@ JChLinkPointLine* JChronoData::AddLinkPointLine(std::string name,unsigned idbody
 //==============================================================================
 /// Add new LinkLinearSpring.
 //==============================================================================
-JChLinkLinearSpring* JChronoData::AddLinkLinearSpring(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkLinearSpring* JChronoData::AddLinkLinearSpring(std::string name,unsigned idbody1
+  ,unsigned idbody2,std::string fileinfo){
   JChLinkLinearSpring* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkLinearSpring(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1701,9 +1815,11 @@ JChLinkLinearSpring* JChronoData::AddLinkLinearSpring(std::string name,unsigned 
 //==============================================================================
 /// Add new LinkCoulombDamping.
 //==============================================================================
-JChLinkCoulombDamping* JChronoData::AddLinkCoulombDamping(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkCoulombDamping* JChronoData::AddLinkCoulombDamping(std::string name
+  ,unsigned idbody1,unsigned idbody2,std::string fileinfo){
   JChLinkCoulombDamping* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  if(LinkIndexByName(name)!=UINT_MAX
+     )Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
   link=new JChLinkCoulombDamping(name,idbody1,idbody2);
   LisLink.push_back(link);
   return(link);
@@ -1713,10 +1829,25 @@ JChLinkCoulombDamping* JChronoData::AddLinkCoulombDamping(std::string name,unsig
 //==============================================================================
 /// Add new LinkPointFrame.
 //==============================================================================
-JChLinkPointFrame* JChronoData::AddLinkPointFrame(std::string name,unsigned idbody1,unsigned idbody2,std::string fileinfo){
+JChLinkPointFrame* JChronoData::AddLinkPointFrame(std::string name,unsigned idbody1
+  ,unsigned noderef,std::string fileinfo){
   JChLinkPointFrame* link=NULL;
-  if(LinkIndexByName(name)!=UINT_MAX)Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
-  link=new JChLinkPointFrame(name,idbody1,idbody2);
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  link=new JChLinkPointFrame(name,idbody1,noderef);
+  LisLink.push_back(link);
+  return(link);
+}
+
+//==============================================================================
+/// Add new LinkFeaHinge.
+//==============================================================================
+JChLinkFeaHinge* JChronoData::AddLinkFeaHinge(std::string name,unsigned idbody1
+  ,unsigned noderef,std::string fileinfo){
+  JChLinkFeaHinge* link=NULL;
+  if(LinkIndexByName(name)!=UINT_MAX)
+    Run_ExceptioonFile(fun::PrintStr("Name=\'%s\' is already in use for other Link.",name.c_str()),fileinfo);
+  link=new JChLinkFeaHinge(name,idbody1,noderef);
   LisLink.push_back(link);
   return(link);
 }
@@ -1724,7 +1855,8 @@ JChLinkPointFrame* JChronoData::AddLinkPointFrame(std::string name,unsigned idbo
 //==============================================================================
 /// Add new BeamEulerFloating.
 //==============================================================================
-JChBeamEuler* JChronoData::AddBeamEulerFloating(unsigned idb,std::string idname,word mkbound,std::string fileinfo){
+JChBeamEuler* JChronoData::AddBeamEulerFloating(unsigned idb,std::string idname
+  ,word mkbound,std::string fileinfo){
   JChBeamEuler* body=NULL;
   const string errtx=CheckAddBodyError(idb,idname,mkbound);
   if(!errtx.empty())Run_ExceptioonFile(errtx,fileinfo);
@@ -1739,7 +1871,7 @@ JChBeamEuler* JChronoData::AddBeamEulerFloating(unsigned idb,std::string idname,
 JChNodeFea* JChronoData::AddNodeFea(std::string fileinfo,unsigned ref,tdouble3 pos
   ,double mass,bool fixed,tfloat3 linvelini,tfloat3 angvelini){
   JChNodeFea* node=NULL;
-  if(ref==UINT_MAX)ref=GetNodeRef();
+  if(ref==UINT_MAX)ref=GetNextNodeRef();
   const string errtx=CheckAddNodeError(ref);
   if(!errtx.empty())Run_ExceptioonFile(errtx,fileinfo);
   node=new JChNodeFea(ref,pos,mass,fixed,linvelini,angvelini);
@@ -1750,10 +1882,11 @@ JChNodeFea* JChronoData::AddNodeFea(std::string fileinfo,unsigned ref,tdouble3 p
 //==============================================================================
 /// Return a new reference for a node.
 //==============================================================================
-unsigned JChronoData::GetNodeRef(){
+unsigned JChronoData::GetNextNodeRef(){
   unsigned ipos=0;
   unsigned maxref=0;
-  for(;ipos<GetNodeCount()&&LisNode[ipos]->GetRef()>maxref;ipos++)maxref=LisNode[ipos]->GetRef();
+  for(;ipos<GetNodeCount()&&LisNode[ipos]->GetRef()>maxref;ipos++)
+    maxref=LisNode[ipos]->GetRef();
   return(maxref+1);
 }
 //<vs_chronofea_end>
@@ -1930,10 +2063,11 @@ const JChBodyFixed* JChronoData::GetBodyFixed(word mkbound)const{
 ///Converts the enum type to string to show the solver
 //==============================================================================
 std::string JChronoData::SolverToStr()const{
-  std::string tx="???";
-  switch (Solver){
-    case TpSolverType::BB:       tx="Barzilai-Borwein";  break;
-    case TpSolverType::MINRES:   tx="MINimum RESidual";  break;
+  std::string tx=(SolverAuto? "Auto/": "");
+  switch(Solver){
+    case TpSolverType::BB:       tx+="Barzilai-Borwein";  break;
+    case TpSolverType::MINRES:   tx+="MINimum RESidual";  break;
+    default:                     tx+="???";               break;
   }
   return (tx);
 }
@@ -1946,6 +2080,20 @@ std::string JChronoData::TimeStepperToStr()const{
   switch (TimeStepper){
     case TpTStepperType::EULER_IL:  tx="Euler Implicit Linearized";   break;
     case TpTStepperType::HHT:       tx="Hilber-Hughes-Taylor";        break;
+    default:                        tx="???";                         break;
+  }
+  return (tx);
+}
+
+//==============================================================================
+///Converts the collision system type to string
+//==============================================================================
+std::string JChronoData::CollisionSystemToStr()const{
+  std::string tx="???";
+  switch (CollisionSystem){
+    case TpCollisionSystem::BULLET:     tx="Bullet";     break;
+    case TpCollisionSystem::MULTICORE:  tx="Multicore";  break;
+    default:                            tx="???";        break;
   }
   return (tx);
 }

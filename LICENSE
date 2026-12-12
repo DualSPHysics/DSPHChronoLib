@@ -470,8 +470,15 @@ safest to attach them to the start of each source file to most effectively
 convey the exclusion of warranty; and each file should have at least the
 "copyright" line and a pointer to where the full notice is found.
 
-    <one line to give the library's name and a brief idea of what it does.>
-    Copyright (C) <year>  <name of author>
+    DSPHChronoLib
+    Copyright (C) 2026 by 
+     Dr Iván Martínez Estévez (ivan.martinez.estevez@uvigo.es). Universidade de Vigo, Spain.
+     Dr José M. Domínguez (jmdominguez@uvigo.es). Universidade de Vigo, Spain.
+     Dr Ricardo Canelas (ricardo.canelas@bentley.com). Bentley Systems, Lisbon, Portugal.
+     Dr Bonaventura Tagliafierro (btagliafierro@gmail.com). University of Salerno, Italy.
+     Dr Orlando García Feal (orlando@uvigo.es). Universidade de Vigo, Spain.
+     Dr Alejandro J.C. Crespo (alexbexe@uvigo.es). Universidade de Vigo, Spain.
+     Dr Moncho Gómez Gesteira (mggesteira@uvigo.es). Universidade de Vigo, Spain. 
 
     This library is free software; you can redistribute it and/or
     modify it under the terms of the GNU Lesser General Public

@@ -9,7 +9,7 @@
 // http://projectchrono.org/license-chrono.txt.
 //
 // =============================================================================
-// Author: Ivan Martinez-Estevez
+// Author: Ivan Martinez Estevez
 //
 // Coulomb daming is based on a spring-damper-actuator (TSDA) 
 // with Coulomb force (default, linear TSDA).

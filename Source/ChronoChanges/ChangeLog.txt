@@ -1,0 +1,157 @@
+==== release chrono-9.0.1(06-06-2025) ====
+# -----------------------------------
+# -- chrono-9.0.1.15 (06-06-2025) --
+# -----------------------------------
+ - Fix ChLinkNodeRotFrame
+ - Add ChLinkNodeHinge
+
+# -----------------------------------
+# -- chrono-9.0.1.14 (06-06-2025) --
+# -----------------------------------
+
+==== release chrono-8.0.0 (02-03-2023) ====
+# -----------------------------------
+# -- chrono-8.0.0.14 (26-10-2023) --
+# -----------------------------------
+ - Shows version
+ Files:
+    - src/physics/ChSystem.cpp
+ - Disable assertion when not using object file
+ Files:
+    - src/geometry/ChTriangleMeshConnected.cpp
+
+==== release chrono-7.0.0 (12-02-2022) ====
+
+==== release chrono-6.0.0 (12-02-2021) ==== 
+
+# -----------------------------------
+# -- chrono-8.0.0.013 (02-03-2023) --
+# -----------------------------------
+ - Add linear spring-damper to link-lock
+ Files:
+    - src/physics/ChLinkLock.h:48
+    - src/physics/ChLinkLock.cpp:74-85
+
+==== release chrono-7.0.0 (12-02-2022) ====
+
+==== release chrono-6.0.0 (12-02-2021) ==== 
+
+# -----------------------------------
+# -- chrono-6.0.0.012 (02-07-2021) --
+# -----------------------------------
+ - [FEA] Add a reference for the FEA nodes
+   Files:
+	- src/chrono/fea/ChNodeFEAbase.h:33-35,57-64,73-76
+
+# -----------------------------------
+# -- chrono-6.0.0.011 (18-06-2021) --
+# -----------------------------------
+ - [FEA] Add axial rigidity multiplier to avoid compressibility
+   Files:
+	- src/chrono/fea/ChBeamSectionEuler.h:35-6,104-109,116
+	- src/chrono/fea/ChBeamSectionEuler.cpp:175,205
+
+# -----------------------------------
+# -- chrono-6.0.0.010 (01-03-2021) --
+# -----------------------------------
+ - [FEA] Allow collisions for IGA beams using ContactSurfaceMesh method
+   Files:
+	- src/chrono/fea/ChContactSurfaceMesh.cpp:251-287
+
+# -----------------------------------
+# -- chrono-6.0.0.009 (01-03-2021) --
+# -----------------------------------
+ - [FEA] Manage gravity for FEA elements
+   Files:
+	- src/chrono/fea/ChMesh.cpp:297,309,314
+	- src/chrono/fea/ChMesh.h:60-62,72,84-86
+
+# -----------------------------------
+# -- chrono-6.0.0.008 (01-03-2021) --
+# -----------------------------------
+ - [FEA] Add new files to allow links between IGA beams and rigid objects (ChLinkPointRotFrame)
+   Files:
+	- src/chrono/CMakeLists.txt:382,423
+	- src/chrono/fea/ChLinkPointFrame.h:39,72
+	- src/chrono/fea/ChLinkPointRotFrame.cpp:all  [from ChLinkPointFrame]
+	- src/chrono/fea/ChLinkPointRotFrame.h:all    [from ChLinkPointFrame]
+
+# -----------------------------------
+# -- chrono-6.0.0.007 (01-03-2021) --
+# -----------------------------------
+ - Add new files to allow Coulomb damping object (ChLinkCoulombDamping)
+   Files:
+	- src/chrono/CMakeLists.txt:211,249
+    - src/chrono/physicsChLinksAll.h:37
+	- src/chrono/physics/ChLinkCoulombDamping.cpp:all [from ChLinkTSDA]
+	- src/chrono/physics/ChLinkCoulombDamping.h:all   [from ChLinkTSDA]
+	- src/chrono/physics/ChLinkTSDA.h:167-175,183,249-253 
+
+# -----------------------------------
+# -- chrono-6.0.0.006 (01-03-2021) --
+# -----------------------------------
+ - Impose the friction coefficient indicated by user when two materials collide (instead of use the min)
+   Files:
+	- src/chrono/physics/ChMaterialSurfaceNSC.cpp:35,44,97-110
+	- src/chrono/physics/ChMaterialSurfaceNSC.h:43-47,93
+	- src/chrono/physics/ChMaterialSurfaceSMC.cpp:39,51,120-130
+	- src/chrono/physics/ChMaterialSurfaceSMC.h:36-40,102
+
+# -----------------------------------
+# -- chrono-6.0.0.005 (01-03-2021) --
+# -----------------------------------
+ - Activate SetForce_R function (rotational force) for ChLinkLock
+   Files:
+	- src/chrono/physics/ChLinkLock.cpp:74-78
+	- src/chrono/physics/ChLinkLock.h:47
+ 
+  - Comment out functions that throw errors by not allowed access to memory
+    Files:
+	- src/chrono/physics/ChLinkPulley.cpp:36,37
+
+# -----------------------------------
+# -- chrono-6.0.0.004 (24-02-2021) --
+# -----------------------------------
+ - Allow hierarchy between ChSystem and ChSystemMulticore
+   Files:
+	- src/chrono_multicore/physics/ChSystemMulticore.h:61,224,257
+
+ - Allow hierarchy between ChSystem and ChSystemSMC
+   Files:
+	- src/chrono/physics/ChSystemSMC.h:81,86
+
+# -----------------------------------
+# -- chrono-6.0.0.003 (24-02-2021) --
+# -----------------------------------
+ - Avoid errors by duplicated variable PI
+   Files:
+	- src/chrono/core/ChQuaternion.h:1158-1164
+
+ - Delete ambiguous namespace
+   Files:
+	- src/chrono/serialization/ChArchive.h
+
+# -----------------------------------
+# -- chrono-6.0.0.002 (24-02-2021) --
+# -----------------------------------
+ - Set flag to GCC compiler to keep compatibility for GCC>=5.0
+   Files:
+	- src/CMakeLists.txt:50
+
+ - Disable the use of SIMD instructions by default. 
+   Files:
+	- src/CMakeLists.txt:157
+
+ - Add multicore library when it is used
+   Files:
+	- cmake/ChronoConfig.cmake.in:104-115
+
+
+# -----------------------------------
+# -- chrono-6.0.0.001 (24-02-2021) --
+# -----------------------------------
+ - Show the current version. 
+   Files:
+	- CMakeLists.txt:45
+	- src/chrono/ChVersion.h.in:18
+	- src/chrono/physics/ChSystem.cpp:71-73,85,86

@@ -10,7 +10,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/CMake-%E2%89%A53.24.0-informational" alt="CMake >= 3.24.0">
+  <img src="https://img.shields.io/badge/DSPHChronoLib-v9.1.5-blue" alt="DSPHChronoLib v9.1.5">
+  <img src="https://img.shields.io/badge/CMake-%E2%89%A53.18-informational" alt="CMake >= 3.18">
   <img src="https://img.shields.io/badge/Chrono-v9-important" alt="Project Chrono v9">
   <img src="https://img.shields.io/badge/DualSPHysics-%E2%89%A55.4-success" alt="DualSPHysics >= 5.4">
   <img src="https://img.shields.io/badge/Eigen-%E2%89%A53.4.0-informational" alt="Eigen >= 3.4.0">
@@ -30,6 +31,8 @@ It synchronizes forces, motion, and state data between both solvers, enabling:
 - Mechanisms and articulated bodies driven by hydrodynamics
 
 The library is designed to be **modular**, **lightweight**, and **easy to integrate** into existing DualSPHysics workflows.
+
+The current release is **DSPHChronoLib v9.1.5**. See **[Source/CHANGELOG.md](Source/CHANGELOG.md)** for release details.
 
 ---
 
@@ -56,8 +59,8 @@ The library is designed to be **modular**, **lightweight**, and **easy to integr
 
 ```
 DSPHChronoLib/
-├─ Source/               # DSPHChronoLib source code and CMake project
-│   ├─ ChronoChanges/    # Chrono source replacements required by the coupling
+├─ Source/  # DSPHChronoLib source code and CMake project
+│   ├─ CHANGELOG.md
 │   └─ CMakeLists.txt
 ├─ BUILD.md              
 ├─ LICENSE
@@ -68,7 +71,7 @@ DSPHChronoLib/
 ---
 ## 🧩 Requirements
 
-- CMake **≥ 3.24.0**
+- CMake **≥ 3.18**
 - C++ compiler toolchain
 - Eigen **≥ 3.4.0** *(3.4.0 tested)*
 - Project Chrono **v9** 
@@ -122,7 +125,7 @@ This project follows the licensing terms of **DualSPHysics** and **Project Chron
 See **[LICENSE](LICENSE)** for details. [GNU Lesser General Public License v2.1](http://www.gnu.org/licenses/).
 
 ```
-© 2025 Ivan Martinez-Estevez
+© 2026 Ivan Martinez-Estevez
 
 EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo  
 ```

@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -19,19 +19,22 @@
 #include "FunDSPHChrono.h"
 #include "Functions.h"
 
+#include "chrono/fea/ChNodeFEAbase.h"
+#include "chrono/fea/ChNodeFEAxyzrot.h"
+#include "chrono/physics/ChBodyEasy.h"
+
 #include <cstdio>
 #include <climits>
 #include <algorithm>
-#include "chrono/fea/ChNodeFEAbase.h"
-#include "chrono/fea/ChNodeFEAxyzrot.h"
+#include <fstream>
+#include <sstream>
 
 namespace fdsch{
-
   //==============================================================================
   // Convierte un cuaternion a angulos de euler.
   // Converts a quaternion in euler-angles.
   //==========================================================================
-  tdouble3 QToEuler(chrono::ChQuaternion<> q){
+  tdouble3 QToEuler(::chrono::ChQuaternion<> q){
     tdouble3 euler;
     const double sq0=q.e0()*q.e0();
     const double sq1=q.e1()*q.e1();
@@ -78,25 +81,25 @@ namespace fdsch{
   //==============================================================================
   /// Return the required node
   //==============================================================================
-  std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> GetFeaNodeByRef(const unsigned ref
-  ,const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAbase>> feanodelist){
+  std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> GetFeaNodeByRef(const unsigned ref
+  ,const std::vector<std::shared_ptr<::chrono::fea::ChNodeFEAbase>> feanodelist){
     const unsigned count=(unsigned)feanodelist.size();
-    std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> chnode=NULL;
+    std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> chnode=NULL;
     for(unsigned cn=0;cn<count && !chnode;cn++)
       if(ref==feanodelist[cn]->GetRef())
-        chnode=std::dynamic_pointer_cast<chrono::fea::ChNodeFEAxyzrot>(feanodelist[cn]);
+        chnode=std::dynamic_pointer_cast<::chrono::fea::ChNodeFEAxyzrot>(feanodelist[cn]);
     return(chnode);
   }
 
   //==============================================================================
   /// Return the required node
   //==============================================================================
-  std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> GetFeaNodeByRef(const unsigned ref,const std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> feanodelist){
+  std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> GetFeaNodeByRef(const unsigned ref,const std::vector<std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot>> feanodelist){
     const unsigned count=(unsigned)feanodelist.size();
-    std::shared_ptr<chrono::fea::ChNodeFEAxyzrot> chnode=NULL;
+    std::shared_ptr<::chrono::fea::ChNodeFEAxyzrot> chnode=NULL;
     for(unsigned cn=0;cn<count && !chnode;cn++)
       if(ref==feanodelist[cn]->GetRef())
-        chnode=std::dynamic_pointer_cast<chrono::fea::ChNodeFEAxyzrot>(feanodelist[cn]);
+        chnode=std::dynamic_pointer_cast<::chrono::fea::ChNodeFEAxyzrot>(feanodelist[cn]);
     if(!chnode)fun::Run_ExceptioonFun(fun::PrintStr("FeaNode ref=%d does not exist.",ref));  
     return(chnode);
   }
@@ -109,7 +112,31 @@ namespace fdsch{
     memset(arr,0,sizeof(tdouble3)*size);
     return arr;
   }
+
+  //==============================================================================
+  /// Creates a Chrono rigid body for mesh-based DSPH geometries.
+  /// In Multicore, triangle-mesh contact is converted to convex contact shells
+  /// because dynamic triangle mesh collisions are not robust in that backend.
+  //==============================================================================
+  std::shared_ptr<::chrono::ChBodyAuxRef> CreateRigidMeshBody(const std::string& objname
+    ,double density,bool collide,std::shared_ptr<::chrono::ChContactMaterial> material
+    ,double collisioncoef){
+    return std::make_shared<::chrono::ChBodyEasyMesh>(objname.c_str(),density,false,false
+                                                     ,collide,material,collisioncoef);
+  }
+
+  //==============================================================================
+  /// Builds a frame rotation whose local Z axis matches the requested hinge axis.
+  //==============================================================================
+  ::chrono::ChQuaternion<> HingeRotFromZAxis(const tdouble3 &axis){
+    const double m=sqrt(axis.x*axis.x+axis.y*axis.y+axis.z*axis.z);
+    if(!m)fun::Run_ExceptioonFun("Hinge rotation vector cannot be zero.");
+    const tdouble3 a=TDouble3(axis.x/m,axis.y/m,axis.z/m);
+    const double z=std::max(-1.0,std::min(1.0,a.z));
+    if(z>1.0-1e-12)return ::chrono::QUNIT;
+    if(z<-1.0+1e-12)return ::chrono::QuatFromAngleAxis(acos(-1.0), ::chrono::ChVector3d(1,0,0));
+    ::chrono::ChVector3d rotvec(-a.y,a.x,0);
+    rotvec.Normalize();
+    return ::chrono::QuatFromAngleAxis(acos(z),rotvec);
+  }
 }
-
-
-

@@ -10,6 +10,8 @@ This document describes the technical workflow required to build and integrate *
 For a general overview, see **[README.md](README.md)**.  
 For licensing information, see **[LICENSE](LICENSE)**.
 
+These instructions apply to **DSPHChronoLib v9.1.5** and **Project Chrono v9**.
+
 ---
 
 ## 📋 Build order (mandatory)
@@ -27,11 +29,11 @@ For licensing information, see **[LICENSE](LICENSE)**.
 ## 🧩 Requirements
 
 ### ✅ General tools
-- CMake **≥ 3.24.0**
+- CMake **≥ 3.18**
 - C++ compiler toolchain
   
 #### 🪟 Windows
-- Micro Visual Studio **2022 (x64)**
+- Microsoft Visual Studio **2022 (x64)**
 - Microsoft Visual C++ Compiler (MSVC v143).
 
 #### 🐧 Linux
@@ -53,9 +55,11 @@ Details of the Project Chrono build and compilation can also be found at its off
 
 ### 📥 1. Get Chrono source
 
-Use the Chrono fork referenced for this coupling:
+Use the Chrono fork referenced for this coupling, branch `couplings/dualsphysics-6.0.0`:
 
-- https://github.com/imestevez/chrono
+- https://github.com/imestevez/chrono/tree/couplings/dualsphysics-6.0.0
+
+This fork branch **already includes all Chrono source modifications required by the coupling**, so no further source changes are needed before building.
 
 ✅ Recommended layout:
 
@@ -66,19 +70,7 @@ chrono/build/    # Chrono build directory
 
 ### 🧩 2. Apply required Chrono source changes (before configuring)
 
-Copy the modified files from:
-
-```txt
-DSPHChronoLib/Source/ChronoChanges/
-```
-
-into your Chrono source folder:
-
-```txt
-chrono/
-```
-
-**This replaces the original Chrono files with the versions needed by the coupling.**
+The fork branch already contains the required Chrono source modifications, so **no additional source changes are needed** before configuring and building.
 
 
 > ⚠️ **Important**
@@ -89,7 +81,7 @@ chrono/
 > chrono/build/
 > ```
 >
-> Then re-run CMake configure/generate **after** copying `ChronoChanges/`.
+> Then re-run CMake configure/generate **after** applying the Chrono source changes.
 >
 > Reusing an old build folder can keep cached settings and compile without the new source changes.
 
@@ -143,7 +135,12 @@ chrono/
 ## 🧱 Build DSPHChronoLib
 
 DSPHChronoLib depends on the **Chrono CMake configuration** produced during the Chrono build.
- 
+
+You must point CMake to the Chrono config folder so it can find the Chrono targets:
+
+- `Chrono_DIR` → `chrono/build/cmake`
+
+This folder is generated when you build Chrono (previous step) and contains `ChronoConfig.cmake`, which DSPHChronoLib needs.
 
 
 ### 🪟 1. Configure and compile (Windows)
@@ -156,6 +153,7 @@ DSPHChronoLib depends on the **Chrono CMake configuration** produced during the 
 3. Click **Configure** and choose **Visual Studio 2022 (64-bit)**
 4. Set:
    - `Chrono_DIR` = `chrono/build/cmake`
+   - `ENABLE_FEA` = `ON` *(default; disable only if FEA support is not required)*
 5. Click **Configure** until **Configuring done**
 6. Click **Generate**, then **Open Project**
 7. Build in **Release**
@@ -176,6 +174,7 @@ DSPHChronoLib depends on the **Chrono CMake configuration** produced during the 
 3. Click **Configure**
 4. Set:
    - `Chrono_DIR` = `chrono/build/cmake`
+   - `ENABLE_FEA` = `ON` *(default; disable only if FEA support is not required)*
 5. Click **Generate**
 6. In a terminal:
     ```bash
@@ -252,5 +251,5 @@ Replace the following DualSPHysics source files from  `DualSPHysics/src/source` 
   Ensure `Chrono_core.dll` + `dsphchrono.dll` (Windows) or `libChrono_core.so` + `libdsphchrono.so` (Linux) are present in `DualSPHysics/bin/...`.
 
 - **You changed Chrono sources but nothing changes / still fails:**  
-  Delete `chrono/build/` and re-configure from scratch after applying `DSPHChronoLib/Source/ChronoChanges/`.
+  Delete `chrono/build/` and re-configure from scratch. Make sure you are building the fork branch `couplings/dualsphysics-6.0.0`, which already contains the required Chrono source modifications.
 

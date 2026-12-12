@@ -1,6 +1,6 @@
-﻿//HEAD_DSCODES
+//HEAD_DSCODES
 /*
- <DUALSPHYSICS>  Copyright (c) 2025 by Dr Jose M. Dominguez et al. (see http://dual.sphysics.org/index.php/developers/). 
+ <DUALSPHYSICS>  Copyright (c) 2026 by Dr Jose M. Dominguez et al. (see http://dual.sphysics.org/index.php/developers/). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
  School of Mechanical, Aerospace and Civil Engineering, University of Manchester, Manchester, U.K.
@@ -109,6 +109,8 @@
 //:# - Nuevas funcion GetParentPath(). (27-01-2024)
 //:# - Nuevo parametro de activacion en funciones KnumStr(),KintStr(). (12-04-2024)
 //:# - Error corregido en uso de vsnprintf(). (24-07-2024)
+//:# - Revision de funciones isNAN(). (09-04-2026)
+//:# - Nueva funcion Clamp01() para evitar uso de min/max macros. (12-06-2026)
 //:#############################################################################
 
 /// \file Functions.h \brief Declares basic/general functions for the entire application.
@@ -255,7 +257,7 @@ tint3    StrToInt3   (std::string v);
 double   StrToDouble (const std::string& v);
 tdouble3 StrToDouble3(std::string v);
 
-inline byte     StrToByte   (const std::string& v){ return(byte(StrToInt(v)));          }
+inline byte   StrToByte   (const std::string& v){ return(byte(StrToInt(v)));        }
 inline word     StrToWord   (const std::string& v){ return(word(StrToInt(v)));          }
 inline unsigned StrToUint   (const std::string& v){ return(unsigned(StrToInt(v)));      }
 inline tuint3   StrToUint3  (const std::string& v){ return(ToTUint3(StrToInt3(v)));     }
@@ -413,7 +415,7 @@ void SetByteOrder16(short* data,int count,short* result);
 inline void SetByteOrder32(int*   data,int count){ SetByteOrder32(data,count,data); }
 inline void SetByteOrder16(short* data,int count){ SetByteOrder16(data,count,data); }
 
-byte*     ResizeAlloc(byte*     data,unsigned ndata,unsigned newsize);
+byte*   ResizeAlloc(byte*   data,unsigned ndata,unsigned newsize);
 word*     ResizeAlloc(word*     data,unsigned ndata,unsigned newsize);
 unsigned* ResizeAlloc(unsigned* data,unsigned ndata,unsigned newsize);
 tuint2*   ResizeAlloc(tuint2*   data,unsigned ndata,unsigned newsize);
@@ -441,6 +443,8 @@ bool IsInfinity(float v);
 bool IsInfinity(double v);
 bool IsNAN(float v);
 bool IsNAN(double v);
+bool IsNAN(const tfloat3& v);
+bool IsNAN(const tdouble3& v);
 
 bool IsEqual(float  v1,float  v2,float  tolerance);
 bool IsEqual(double v1,double v2,double tolerance);
@@ -459,6 +463,8 @@ bool IsEqual(const tdouble4& v1,const tdouble4& v2,double tolerance);
 
 tdouble3 Double3ToAbs(const tdouble3 v);
 
+inline double Clamp01(double v){return(v<0.? 0. :(v>1.? 1.: v));} ///< Clamps a value between 0 and 1 without relying on min/max macros.
+
 //-For debug
 namespace dg{
 void PrintSimpleList(const unsigned* list,const unsigned size,const char* msg);
@@ -471,7 +477,6 @@ void PrintSimpleCmpList(const unsigned* list0,const unsigned* list1,const unsign
 void PrintSimpleCmpList(const double* list0,const double* list1,const unsigned size,const char* msg);
 void PrintDouble3CmpList(const tdouble3* list0,const tdouble3* list1,const unsigned size,const char* msg);
 void PrintFloat3CmpList(const tfloat3* list0,const tfloat3* list1,const unsigned size,const char* msg);
-void PrintFloat3CmpList(const tdouble3* list0,const tfloat3* list1,const unsigned size,const char* msg);
 void PrintFloat3CmpList(const tfloat3* list0,const tdouble3* list1,const unsigned size,const char* msg);
 void PrintFloat4CmpList(const tfloat4* list0,const tfloat4* list1,const unsigned size,const char* msg);
 }

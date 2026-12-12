@@ -1,5 +1,5 @@
 /*
- <DSPHCHRONOLIB> Copyright (c) 2025 by I. Martinez-Estevez. 
+ <DSPHCHRONOLIB> Copyright (c) 2026 by I. Martinez Estevez et al. (see https://doi.org/10.1016/j.cpc.2022.108581). 
 
  EPHYSLAB Environmental Physics Laboratory, Universidade de Vigo, Ourense, Spain.
 
@@ -65,7 +65,7 @@ public:
   FeaBeam* GetFeaBeam(const std::string n){}; ///<Returns a FeaBeam by IdName
 
   void ConfigNodes(const JChronoData chdata){};
-  void AddFeaBeam(JChBodyFEA* body,bool simulate2d,const double dp){};
+  void AddFeaBeam(JChBodyFea* body,bool simulate2d,const double dp){};
 
 };
 
@@ -78,11 +78,11 @@ public:
   typedef enum { Generic,Euler }TpFeaBeam;  ///<Type of feabeams allowed
 public:
 
-  FeaBeam(JChBodyFEA* bodyFEA,const TpFeaBeam tpfeabeam,bool simulate2d,const double dp){};
+  FeaBeam(JChBodyFea* bodyFea,const TpFeaBeam tpfeabeam,bool simulate2d,const double dp){};
   ~FeaBeam(){};
 
-  JChBodyFEA* GetBodyFEA()const{ return(NULL);         } ///<Returns the BodyFEA from DualSPHysics
-  std::string GetIdName() const{ return(""); } ///<Returns the string name of BodyFEA
+  JChBodyFea* GetBodyFea()const{ return(NULL);         } ///<Returns the BodyFea from DualSPHysics
+  std::string GetIdName() const{ return(""); } ///<Returns the string name of BodyFea
 
   std::shared_ptr<chrono::ChLoadContainer> GetLoadContainer()const{ return(NULL); } ///<Returns the Chrono LoadContainer
 
@@ -106,7 +106,7 @@ public:
 /// \brief Manages the info of Finite Elements type Euler between DualSPHysics and Chrono.
 class BeamEuler : public FeaBeam {
 public:
-  BeamEuler(JChBodyFEA* bodyFEA,bool simulate2d,const double dp
+  BeamEuler(JChBodyFea* bodyFea,bool simulate2d,const double dp
             ,std::vector<std::shared_ptr<chrono::fea::ChNodeFEAxyzrot>> feanodelist
             ,std::shared_ptr<chrono::fea::ChMesh> gbmesh){};
   ~BeamEuler(){};	
